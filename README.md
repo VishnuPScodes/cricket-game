@@ -16,6 +16,7 @@ Pick a difficulty, set a target and chase it down before your overs or wickets r
 - **Full match rules:** bowled, caught, LBW, wides, no-balls, fours, sixes and runs worked out from fielding time.
 - **Procedural stadium:** a striped outfield, floodlights, tiered stands with a crowd, ad boards and sight screens, all generated in code.
 - **Animated players:** skinned human models in team kit, driven by a procedural animation rig (IK limbs). The batsman has a realistic stance, backlift, stride and follow-through, alongside a bowler with a full run-up and action, fielders, a keeper and an umpire.
+- **Impact sounds:** bat on ball (a deep "tock" when middled, a thin click off the edge), the ball pitching, pads, stumps and bails, and catches. All are synthesised with Web Audio; there are no audio files.
 - **Minimal broadcast-style HUD:** score, overs, target, runs needed and balls left, and nothing else.
 
 ## 🎮 Controls
@@ -84,6 +85,7 @@ npm test
 │   ├── anim.js       # Player animation
 │   ├── avatar.js     # Skinned player models driven by the animation rig
 │   ├── ui.js         # Menu, HUD, end screen
+│   ├── sound.js      # Synthesised impact sounds
 │   └── vec.js        # Vector maths helpers
 ├── assets/models/    # Player model (glTF)
 └── tests/            # Headless physics and match tests

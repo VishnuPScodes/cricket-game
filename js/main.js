@@ -5,6 +5,7 @@ import { buildScene } from './scene.js';
 import { Animator } from './anim.js';
 import { initMenu, updateHUD } from './ui.js';
 import { loadAvatarModel } from './avatar.js';
+import * as sound from './sound.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -22,7 +23,8 @@ const anim = new Animator(S);
 window.game = game; // handy for debugging in the console
 window.S = S;
 
-initMenu((opts) => game.start(opts));
+initMenu((opts) => { sound.initSound(); game.start(opts); });
+addEventListener('pointerdown', () => sound.initSound());
 
 addEventListener('resize', () => {
   S.camera.aspect = innerWidth / innerHeight;
@@ -31,6 +33,7 @@ addEventListener('resize', () => {
 });
 
 addEventListener('keydown', (e) => {
+  sound.initSound();
   if (game.state === 'menu' || game.state === 'end') return;
   const k = e.code;
   if (k === 'Space') game.swing();
@@ -83,11 +86,30 @@ function updateCamera(dt) {
 const spinAxis = new THREE.Vector3(), spinQ = new THREE.Quaternion();
 const history = [];
 let brokenT = 0;
-const MIN_BALL_PX = 4.5, BALL_VIS_R = 0.036 * 1.4;
+
+// ---- impact sounds: fire on the frame each event first appears ----
+const was = { bounces: 0, batHit: false, padHit: false, stumps: false, taker: null, vy: 0, speed: 0 };
+function playSounds() {
+  const b = game.ball, active = game.state === 'play' || game.state === 'result';
+  if (active) {
+    if (b.bounces > was.bounces && Math.abs(was.vy) > 0.8) sound.groundHit(was.speed);
+    if (game.batHit && !was.batHit) {
+      const h = game.hitInfo || {};
+      sound.batHit((h.exitSpeed ?? 25) / 40, !h.edge);
+    }
+    if (game.padHit && !was.padHit) sound.padHit();
+    if (game.stumpsBroken && !was.stumps) sound.stumpsHit();
+    if (game.taker && !was.taker) sound.handsHit(game.taker.kind === 'catch' ? 0.9 : 0.45);
+  }
+  was.bounces = b.bounces; was.batHit = game.batHit; was.padHit = game.padHit;
+  was.stumps = game.stumpsBroken; was.taker = game.taker;
+  was.vy = b.v.y; was.speed = Math.hypot(b.v.x, b.v.y, b.v.z);
+}
 let lastBounces = 0, markT = 9;
 
 function sync(dt) {
   anim.update(game, dt); // also places the bat (stance/backlift, then the exact physics pose)
+  playSounds();
   for (const c of S.people) c.avatar.drive();
 
   // ball: in the bowler's hand during the run-up, otherwise the simulated position
@@ -96,13 +118,6 @@ function sync(dt) {
   else if (S.heldBall) S.ball.position.copy(S.heldBall); // caught or fielded: in the fielder's hands
   else S.ball.position.set(bp.x, bp.y, bp.z);
   S.ball.visible = game.state !== 'menu';
-  // never let the ball shrink below a few pixels on screen (it is only ~2 px at the bowler's end)
-  const camD = S.camera.position.distanceTo(S.ball.position);
-  const pxPerRad = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2));
-  const ballScale = Math.max(1, (MIN_BALL_PX / pxPerRad) * camD / (BALL_VIS_R));
-  S.ball.scale.setScalar(ballScale);
-  const live = game.state === 'runup' || (game.state === 'play' && !game.batHit);
-  S.halo.visible = live || (game.state === 'play' && game.batHit);
   // pitch marker: where the delivery bounced, fading out
   const bn = game.ball.bounces;
   if (game.state === 'play' && !game.batHit && bn === 1 && lastBounces === 0) {
@@ -133,7 +148,6 @@ function sync(dt) {
     const p = history[i + 1];
     m.visible = trailOn && !!p;
     if (p) m.position.copy(p);
-    m.scale.setScalar((1 - i / 16) * ballScale);
   });
 
   // stumps: knocked back with flying bails when bowled

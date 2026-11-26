@@ -169,8 +169,9 @@ export class Game {
     this.finish({ runs: 0, msg: this.bat.started ? 'BEATEN' : 'NO RUN' });
   }
 
-  onBatHit() {
+  onBatHit(hit) {
     const b = this.ball;
+    this.hitInfo = hit;
     this.batHit = true;
     this.hitT = this.t;
     this.bouncesAtHit = b.bounces;
