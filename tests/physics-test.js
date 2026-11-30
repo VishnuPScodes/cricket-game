@@ -6,7 +6,7 @@ const CONTACT_Z = -1.55;
 function launch(d){ const b=new Ball(); b.p={...d.p0}; b.v={...d.v0}; b.w={...d.w}; b.swing=d.swing; b.swingOn=true; b.seamKick=d.seam; return b; }
 function predict(d){ const c=launch(d); let t=0; while(c.p.z<CONTACT_Z){stepBall(c,SIM_DT); t+=SIM_DT;} return {p:{...c.p}, t, speed:Math.hypot(c.v.x,c.v.y,c.v.z)}; }
 // time for bat to reach phiT from backlift
-function swingTime(bat){ const b=Object.create(bat); const sim=new Bat(); Object.assign(sim,{pitchSens:bat.pitchSens,yawSens:bat.yawSens,omegaMax:bat.omegaMax,phiT:bat.phiT,faceT:bat.faceT}); sim.reset(); sim.start(); let t=0; while(sim.phi<sim.phiT){sim.update(SIM_DT);t+=SIM_DT;} return t; }
+function swingTime(bat){ const b=Object.create(bat); const sim=new Bat(); Object.assign(sim,{pitchSens:bat.pitchSens,yawSens:bat.yawSens,omegaMax:bat.omegaMax,phiT:bat.phiT,faceT:bat.faceT,drive:bat.drive,grip:bat.grip}); sim.reset(); sim.start(); let t=0; while(sim.phi<sim.phiT){sim.update(SIM_DT);t+=SIM_DT;} return t; }
 
 function playBall(diffName, d, aim, type, pressOffset){
   const cfg=DIFFICULTY[diffName]; const bat=new Bat(); bat.configure(cfg);
@@ -37,4 +37,4 @@ console.log('== timing sweep, medium, straight normal shot');
 const d=makeDelivery(DIFFICULTY.medium);
 for (const off of [-0.06,-0.04,-0.02,-0.01,0,0.01,0.02,0.04]) console.log(off, playBall('medium', d, 0, 0, off));
 console.log('== shot types / aims (perfect timing)');
-for (const type of [-1,0,1]) for (const aim of [-1,0,1]) console.log('type',type,'aim',aim, playBall('medium', d, aim*0.5, type, 0));
+for (const type of [-2,-1,1]) for (const aim of [-0.6,0,0.6]) console.log('type',type,'aim',aim, playBall('medium', d, aim, type, 0));

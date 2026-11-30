@@ -11,6 +11,7 @@ Pick a difficulty, set a target and chase it down before your overs or wickets r
 ## ✨ Features
 
 - **Physics-driven gameplay:** quadratic air drag, Magnus force from spin, seam swing, and an impulse-based bounce with friction, so spinners really turn off the pitch.
+- **Arrow-key batting:** each arrow plays a shot in its direction, along the ground or, with Space, as a lofted power hit.
 - **Real bat–ball collision:** the ball (a sphere) hits the moving bat blade (a box), and the result depends on where it lands on the bat. Middle it for a clean strike or nick it for an edge.
 - **Varied bowling:** pace and spin deliveries aimed at chosen spots on the pitch, released at 130–150 km/h.
 - **Full match rules:** bowled, caught, LBW, wides, no-balls, fours, sixes and runs worked out from fielding time.
@@ -21,14 +22,19 @@ Pick a difficulty, set a target and chase it down before your overs or wickets r
 
 ## 🎮 Controls
 
+The arrow keys hit the ball. Pressing an arrow picks the direction and swings the bat at once, so the moment you press is your timing.
+
 | Key | Action |
 |---|---|
-| <kbd>Space</kbd> | Swing the bat |
-| <kbd>←</kbd> / <kbd>→</kbd> | Set shot direction (leg side ↔ off side) |
-| <kbd>↑</kbd> | Lofted shot (go aerial for a six) |
-| <kbd>↓</kbd> | Ground shot (keep it along the ground) |
+| <kbd>←</kbd> | Hit to the leg side, along the ground |
+| <kbd>↑</kbd> | Hit straight, back past the bowler, along the ground |
+| <kbd>→</kbd> | Hit to the off side, along the ground |
+| <kbd>Space</kbd> + arrow | **Power hit:** the same direction, lofted in the air for a six |
+| <kbd>↓</kbd> | Block (a soft defensive push; no run, rarely out) |
 
-> **Tip:** timing matters most. The bat connects within about ±20 ms of the ideal moment, and only a strike within about ±10 ms comes off clean.
+Tap <kbd>Space</kbd> before the ball arrives, or hold it, to arm a power hit. The **POWER** panel in the bottom-right corner lights up while it is armed. Tap <kbd>Space</kbd> again to cancel. The arrow you played lights up on the arrow pad.
+
+> **Tip:** timing matters most. The bat connects within about ±20 ms of the ideal moment, and only a strike within about ±10 ms comes off clean. Hitting to the leg side across the line of a ball outside off stump is the riskiest shot.
 
 ## ⚙️ Match Setup
 

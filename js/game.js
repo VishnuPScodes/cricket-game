@@ -10,7 +10,19 @@ export const BOUNDARY_R = 62;
 export const CONTACT_Z = -1.55;   // where the batsman aims to meet the ball
 const POPPING_Z = -1.22;
 const DEFAULT_CONTACT = { x: 0.05, y: 0.55, z: CONTACT_Z };
-const AIM_STEP = 0.5;             // rad per direction step
+
+// Arrow keys play the shot: the arrow picks the direction and starts the swing.
+// Without power the ball is kept along the ground; with power (Space) it is lofted.
+// Down is a defensive block. aim = bat yaw in radians, + = leg side. Wider angles than
+// ~0.6 rad mean hitting across the line, and the bat starts missing well-timed balls.
+export const SHOTS = {
+  up: { aim: 0 },        // straight, back past the bowler
+  left: { aim: 0.6 },    // leg side: mid-wicket / mid-on
+  right: { aim: -0.6 },  // off side: cover / mid-off
+  down: { aim: 0, block: true },
+};
+const DEAD_SPEED = 3;   // a hit ball slower than this...
+const DEAD_DIST = 22;   // ...this close to the striker is gathered by the bowler or a close fielder
 
 const FIELD = [
   { x: 0.2, z: 14, reach: 1.5, speed: 5 },   // wicket-keeper
@@ -32,8 +44,11 @@ export class Game {
     this.fielders = FIELD.map((f) => ({ home: f, x: f.x, z: f.z, reach: f.reach || 1.1, speed: f.speed || 7 }));
     this.bowler = { x: 0.6, z: -30 };
     this.state = 'menu';
-    this.aim = 0;     // -2..2, + = leg side
-    this.shot = 0;    // -1 ground, 0 normal, 1 lofted
+    this.aim = 0;     // bat yaw (rad), + = leg side
+    this.shot = 0;    // -2 block, -1 ground, 0 normal (stance before the shot is chosen), 1 lofted
+    this.power = false;   // Space armed a power hit for the next arrow
+    this.powerHeld = false; // Space is being held down
+    this.played = null;   // the shot played this ball: { dir, power }
     this.message = '';
     this.stumpsBroken = false;
   }
@@ -45,6 +60,7 @@ export class Game {
     this.overs = overs;
     this.runs = 0; this.wkts = 0; this.balls = 0;
     this.outcome = null;
+    this.power = false;
     this.bat.configure(this.cfg);
     this.nextBall();
   }
@@ -57,6 +73,7 @@ export class Game {
     this.batHit = false; this.padHit = false; this.crease = null; this.taker = null;
     this.stumpsBroken = false;
     this.message = '';
+    this.aim = 0; this.shot = 0; this.played = null;
     this.fielders.forEach((f) => { f.x = f.home.x; f.z = f.home.z; });
     this.ball.reset();
     this.bat.reset();
@@ -66,17 +83,33 @@ export class Game {
   }
 
   // ---- input ----
+  // Space: arm (or cancel) a power hit. It stays armed until an arrow uses it.
+  togglePower() { this.power = !this.power; }
+
+  get powerOn() { return this.power || this.powerHeld; }
+
+  // An arrow key: choose the shot and swing at once. `power` lofts it (a six if middled).
+  play(dir, power = this.powerOn) {
+    const s = SHOTS[dir];
+    if (!s || this.state !== 'play' || this.batHit || this.bat.started) return false;
+    this.aim = s.aim;
+    this.shot = s.block ? -2 : power ? 1 : -1;
+    this.played = { dir, power: !s.block && power };
+    this.power = false;
+    this.retarget();
+    this.swing();
+    return true;
+  }
+
   swing() {
     if (this.state !== 'play' || this.batHit) return;
     const ideal = this.flightTime - this.bat.timeToContact();
     this.bat.start(this.t - ideal, this.cfg.timingAssist);
   }
-  setAim(d) { this.aim = clamp(this.aim + d, -2, 2); this.retarget(); }
-  setShot(d) { this.shot = clamp(this.shot + d, -1, 1); this.retarget(); }
 
   retarget() {
     if (this.bat.started) return;
-    this.bat.aimAt(this.pred || DEFAULT_CONTACT, this.aim * AIM_STEP, this.shot, this.noise);
+    this.bat.aimAt(this.pred || DEFAULT_CONTACT, this.aim, this.shot, this.noise);
   }
 
   get body() { return { x: this.bat.P.x - 0.5, z: this.bat.P.z + 0.25 }; }
@@ -203,6 +236,10 @@ export class Game {
       return this.scoreRuns(bounced ? 4 : 6, bounced ? 'FOUR' : 'SIX');
     }
     if (ts > 0.03 && hitsStumps(b.p)) return this.wicket('BOWLED');
+    // a block (or a dribbled mistime) dying near the pitch: no time to run
+    if (bounced && Math.hypot(b.v.x, b.v.z) < DEAD_SPEED && Math.hypot(b.p.x, b.p.z) < DEAD_DIST) {
+      return this.scoreRuns(0, this.played?.dir === 'down' ? 'DEFENDED' : 'NO RUN');
+    }
 
     if (bounced && ts - this.lastPick > 0.2) { this.pickChasers(); this.lastPick = ts; }
     this.chasers.forEach((f, k) => {

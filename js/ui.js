@@ -26,8 +26,6 @@ export function initMenu(onStart) {
   });
 }
 
-const AIM_LABELS = { 2: 'LEG ◄◄', 1: 'LEG ◄', 0: 'STRAIGHT', [-1]: 'OFF ►', [-2]: 'OFF ►►' };
-
 function msgKind(m) {
   if (/NOT OUT/.test(m)) return 'extra';
   if (/^SIX/.test(m)) return 'six';
@@ -44,7 +42,8 @@ export function updateHUD(g) {
   const need = Math.max(0, g.target - g.runs);
   const left = g.totalBalls - g.balls;
   const overs = `${Math.floor(g.balls / 6)}.${g.balls % 6}`;
-  const key = [g.runs, g.wkts, g.balls, g.aim, g.shot, g.message, g.state].join('|');
+  const pl = g.played;
+  const key = [g.runs, g.wkts, g.balls, g.powerOn, pl?.dir, pl?.power, g.message, g.state].join('|');
   if (key === last) return;
   last = key;
   $('score').textContent = `${g.runs}/${g.wkts}`;
@@ -52,13 +51,14 @@ export function updateHUD(g) {
   $('target').textContent = g.target;
   $('need').textContent = need;
   $('left').textContent = left;
-  $('aim').textContent = AIM_LABELS[g.aim];
-  // direction segments: light from centre out to the chosen side
-  document.querySelectorAll('.segs i').forEach((el) => {
-    const a = Number(el.dataset.a);
-    el.classList.toggle('on', a === 0 ? g.aim === 0 : Math.sign(a) === Math.sign(g.aim) && Math.abs(a) <= Math.abs(g.aim));
+  // shot pad: the mode the next arrow will play, and the arrow just played this ball
+  $('mode').classList.toggle('power', g.powerOn);
+  $('modeName').textContent = g.powerOn ? 'POWER' : 'GROUND';
+  document.querySelectorAll('.arrows i').forEach((el) => {
+    const on = pl?.dir === el.dataset.d;
+    el.classList.toggle('on', on && !pl.power);
+    el.classList.toggle('pow', on && pl.power);
   });
-  document.querySelectorAll('.shots i').forEach((el) => el.classList.toggle('on', Number(el.dataset.s) === g.shot));
 
   const msg = $('msg');
   if (g.message !== lastMsg) {

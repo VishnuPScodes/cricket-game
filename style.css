@@ -83,22 +83,32 @@ kbd {
   position: absolute; right: 24px; bottom: 24px; display: flex; gap: 12px; align-items: flex-end;
   filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45));
 }
-.dir { background: rgba(8, 16, 40, 0.82); padding: 10px 12px 8px; border-radius: 6px; }
-.segs { display: flex; gap: 4px; }
-.segs i {
-  width: 34px; height: 14px; background: rgba(255, 255, 255, 0.15);
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); transition: background 0.12s;
+/* arrow keys in their keyboard layout; the arrow played this ball lights up */
+.arrows {
+  display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(2, 26px); gap: 3px;
+  background: rgba(8, 16, 40, 0.82); padding: 8px; border-radius: 6px;
 }
-.segs i.on { background: var(--gold); }
-.segs i[data-a="0"].on { background: #fff; }
-.dir-labels { display: flex; justify-content: space-between; align-items: baseline; margin-top: 5px; font-size: 12px; letter-spacing: 1px; color: #8ea6dd; }
-.dir-labels b { font-size: 16px; color: #fff; letter-spacing: 1px; }
-.shots { display: flex; flex-direction: column; gap: 3px; }
-.shots i {
-  font-style: normal; font-weight: 700; font-size: 15px; letter-spacing: 2px; padding: 3px 14px; text-align: center;
-  background: rgba(8, 16, 40, 0.82); color: #6f86bd; transition: all 0.12s;
+.arrows i {
+  display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; color: #6f86bd;
+  background: rgba(255, 255, 255, 0.1); border-radius: 4px; transition: all 0.12s;
 }
-.shots i.on { background: var(--blue); color: #fff; box-shadow: inset 3px 0 0 var(--gold); }
+.arrows i[data-d="up"] { grid-column: 2; grid-row: 1; }
+.arrows i[data-d="left"] { grid-column: 1; grid-row: 2; }
+.arrows i[data-d="down"] { grid-column: 2; grid-row: 2; }
+.arrows i[data-d="right"] { grid-column: 3; grid-row: 2; }
+.arrows i.on { background: var(--blue); color: #fff; }
+.arrows i.pow { background: var(--gold); color: var(--navy); }
+/* the mode the next arrow will play: ground by default, power once Space is pressed */
+.mode {
+  display: flex; flex-direction: column; justify-content: center; min-width: 104px; height: 68px; padding: 0 14px;
+  background: rgba(8, 16, 40, 0.82); border-radius: 6px; transition: all 0.12s;
+}
+.mode b { font-size: 24px; font-weight: 800; font-style: italic; letter-spacing: 2px; color: #dfe8ff; }
+.mode span { font-size: 12px; letter-spacing: 1px; color: #8ea6dd; }
+.mode kbd { font-size: 11px; padding: 0 4px; }
+.mode.power { background: linear-gradient(180deg, #ffe45c, #ffb800); box-shadow: 0 0 18px rgba(255, 196, 0, 0.6); }
+.mode.power b { color: var(--navy); }
+.mode.power span { color: #5a4300; }
 
 /* big event banner */
 #msg { position: absolute; top: 22%; left: 0; right: 0; display: flex; justify-content: center; }

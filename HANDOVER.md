@@ -8,7 +8,7 @@ The original spec is the user's long prompt asking for stages 1–7.
 Main requirements from that spec:
 - Third-person camera behind the batsman.
 - Real physics: drag, spin, swing, bounce, and genuine bat-ball collision.
-- Controls: Space swings; Left/Right set direction; Up lofts; Down plays along the ground.
+- Controls (changed 2026-11-30, see "Update: arrow-key batting"): arrows hit (← leg, ↑ straight, → off) along the ground; Space + arrow is a lofted power hit; ↓ blocks.
 - Difficulty comes from delivery variation and timing tolerance. Easy mode must not slow the ball down.
 - HUD shows only runs, wickets, overs, target, runs needed and balls left.
 - Setup menu: Easy/Medium/Hard; target 20/30/50/100; 2/5/10 overs.
@@ -68,8 +68,8 @@ Visual only, except that the release point and run-up times changed to match the
 - Batting stumps at z=0; bowler's stumps at z=-20.12. The ball travels towards +z.
 - +x is the off side for a right-handed batsman; +y is up.
 - Ideal contact plane `CONTACT_Z = -1.55`. Boundary radius 62 m around (0, -10.06).
-- Aim: `game.aim` runs -2..2, where positive means leg side (Left arrow). The bat's yaw is aim × 0.5 rad.
-- Shot type: `game.shot` is -1 ground, 0 normal, 1 lofted. Shot types are defined in `SHOT_TYPES` in `bat.js`.
+- Aim: `game.aim` is the bat's yaw in radians, where positive means leg side (Left arrow). Set per shot from `SHOTS` in `game.js`.
+- Shot type: `game.shot` is -2 block, -1 ground, 0 normal (only the stance before an arrow is pressed), 1 lofted. Shot types are defined in `SHOT_TYPES` in `bat.js`.
 
 ## Design decisions (and why)
 - **Custom physics instead of Rapier.** A generic rigid-body engine doesn't model seam swing or the cricket-specific spin and friction on the bounce. It also risks letting a fast ball pass through a thin bat. Collision is checked every 0.5 ms.
@@ -114,3 +114,16 @@ Visual only, except that the release point and run-up times changed to match the
   - Bones are aimed with a (bone axis, hinge axis) frame map from the bind pose.
 - Kit colours: shirt, trousers and shoes become plain materials. Skin is the model's texture, tinted in linear space toward the player's tone.
 - To revert, check out `main`; the procedural bodies are unchanged there.
+
+## Update: arrow-key batting (2026-11-30)
+User request: "arrow for hitting; Space + arrow is a power hit (six); arrow without Space is a ground shot; make the ball red."
+- **Input** (`main.js`): an arrow calls `game.play(dir)`, which sets the shot and swings at once, so the key press is the timing. Space toggles `game.power` (armed until an arrow uses it), and holding Space sets `game.powerHeld`; `game.powerOn` is either. Key repeats are ignored.
+- **Shots** (`SHOTS` in `game.js`): ← yaw +0.6 rad (leg), ↑ 0, → −0.6 rad (off), all ground shots (-1); with power they are lofted (1). ↓ is a block (-2) whatever the power state. Space no longer swings, and `setAim`/`setShot` are gone.
+- **Why ±0.6 rad:** with good timing (12 ms spread, Medium), ±1.0 rad (the old full aim) connected only 60–78% of the time, ±0.5 about 95%, ±0.6 about 85–98%. Shots leave the bat at about ±45–55°, into the mid-wicket and cover gaps.
+- **Footwork** (`bat.js`): the shot is now chosen at the swing, so the pivot moves to the new target at 10 m/s once the swing starts (4 m/s before). Measured: this barely changes connection rates.
+- **Block:** `SHOT_TYPES[-2]` has `drive: 0.2` (bat speed fraction) and `grip: 0.35` (scales effective bat mass, i.e. soft hands). Exit speed is about 25 km/h. `timeToContact()` accounts for `drive`, so the timing window is the same as for other shots.
+- **Dead-ball rule** (`stepLive`): a hit ball that has bounced, is slower than 3 m/s and is within 22 m of the striker ends as no run ("DEFENDED" after a block). Without it a block was a guaranteed single every ball, because nobody fields near the pitch (the bowler isn't a fielder).
+- **HUD:** the direction/shot-type pad is replaced by an arrow pad (the arrow played lights blue, or gold for power) and a GROUND/POWER mode panel.
+- **Ball:** the leather is a brighter red (`#d01a22`) and the speed trail is red instead of white.
+- **Measured (12 ms timing spread, perfect footwork aside from difficulty noise):** ↑ ground gives mostly FOURs; ↑ power gives SIXes; ←/→ ground give mostly singles; ←/→ power give mostly SIXes with some catches; ↓ gives DEFENDED. On Hard, ← power connects only about 51%, because slogging across the line at balls outside off misses.
+- **Not browser-verified locally** in this update: starting a local server was blocked in the session. The logic is covered by the headless tests and a stubbed-DOM HUD check.

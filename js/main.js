@@ -32,18 +32,20 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
+// Arrows hit the ball: ← leg side, ↑ straight, → off side, ↓ block. On their own they keep it on
+// the ground; with Space (tapped beforehand, or held) the arrow plays a lofted power hit.
+const ARROWS = { ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down' };
 addEventListener('keydown', (e) => {
   sound.initSound();
   if (game.state === 'menu' || game.state === 'end') return;
   const k = e.code;
-  if (k === 'Space') game.swing();
-  else if (k === 'ArrowLeft') game.setAim(1);
-  else if (k === 'ArrowRight') game.setAim(-1);
-  else if (k === 'ArrowUp') game.setShot(1);
-  else if (k === 'ArrowDown') game.setShot(-1);
+  if (k === 'Space') { if (!e.repeat) { game.powerHeld = true; game.togglePower(); } }
+  else if (ARROWS[k]) { if (!e.repeat) game.play(ARROWS[k]); }
   else return;
   e.preventDefault();
 });
+addEventListener('keyup', (e) => { if (e.code === 'Space') game.powerHeld = false; });
+addEventListener('blur', () => { game.powerHeld = false; });
 
 // ---- camera: behind the batsman at the crease; follows the ball after a hit ----
 // lower and closer than a broadcast view, so the ball's flight is seen against the dark sight screen

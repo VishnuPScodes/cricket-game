@@ -42,8 +42,8 @@ function ballTexture() {
   c.width = 256; c.height = 128;
   const x = c.getContext('2d');
   // red leather ball with a raised white-stitched seam
-  x.fillStyle = '#b3141b'; x.fillRect(0, 0, 256, 128);
-  x.fillStyle = '#8f0f14'; x.fillRect(0, 58, 256, 12);
+  x.fillStyle = '#d01a22'; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = '#a3121a'; x.fillRect(0, 58, 256, 12);
   x.fillStyle = '#f3efe4';
   for (let i = 0; i < 256; i += 6) { x.fillRect(i, 55, 3, 2); x.fillRect(i + 3, 71, 3, 2); }
   const t = new THREE.CanvasTexture(c);
@@ -136,7 +136,7 @@ export function buildScene(renderer) {
   const trail = [];
   const trailGeo = new THREE.SphereGeometry(BALL_R * 1.2, 8, 6);
   for (let i = 0; i < 12; i++) {
-    const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 * (1 - i / 12), depthWrite: false }));
+    const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xe0242c, transparent: true, opacity: 0.35 * (1 - i / 12), depthWrite: false }));
     m.scale.setScalar(1 - i / 16);
     scene.add(m);
     trail.push(m);

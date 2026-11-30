@@ -43,10 +43,9 @@
       </div>
       <button id="start" class="cta">PLAY</button>
       <div class="keys">
-        <span><kbd>Space</kbd> Swing</span>
-        <span><kbd>←</kbd><kbd>→</kbd> Direction</span>
-        <span><kbd>↑</kbd> Lofted</span>
-        <span><kbd>↓</kbd> Ground</span>
+        <span><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd> Hit along the ground</span>
+        <span><kbd>Space</kbd>+ arrow: Power hit for six</span>
+        <span><kbd>↓</kbd> Block</span>
       </div>
     </div>
   </div>
@@ -63,15 +62,10 @@
     </div>
 
     <div class="shotpad">
-      <div class="dir">
-        <div class="segs">
-          <i data-a="2"></i><i data-a="1"></i><i data-a="0"></i><i data-a="-1"></i><i data-a="-2"></i>
-        </div>
-        <div class="dir-labels"><span>LEG</span><b id="aim">STRAIGHT</b><span>OFF</span></div>
+      <div class="arrows">
+        <i data-d="up">▲</i><i data-d="left">◀</i><i data-d="down">▼</i><i data-d="right">▶</i>
       </div>
-      <div class="shots">
-        <i data-s="1">LOFTED</i><i data-s="0">NORMAL</i><i data-s="-1">GROUND</i>
-      </div>
+      <div class="mode" id="mode"><b id="modeName">GROUND</b><span><kbd>SPACE</kbd> power</span></div>
     </div>
 
     <div id="msg"><span></span></div>
