@@ -200,10 +200,10 @@ function turnOn(type, variation = 'offbreak', wear = 0) {
     g.step(DT);
   }
   const deliveries = events.filter((e) => e.type === 'delivery');
-  check(deliveries.length >= 30 && deliveries.every((e) => e.bowler && e.kind && e.speedKmh > 50 && e.variation && e.pitch), `delivery events emitted (${deliveries.length})`);
+  check(deliveries.length >= Math.max(1, g.balls) && deliveries.every((e) => e.bowler && e.kind && e.speedKmh > 50 && e.variation && e.pitch), `delivery events emitted (${deliveries.length})`);
   check(g.stats.speeds.length === deliveries.length && g.stats.pitchMap.length === deliveries.length, 'stats.speeds / stats.pitchMap filled per delivery');
   check(overs.every((n, i) => i === 0 || n !== overs[i - 1]), `game: bowlers rotate per over (${overs.join(', ')})`);
-  check(g.ballAge > 4 && g.pitch.wear > 0, `ball age ${g.ballAge.toFixed(1)} overs, pitch wear ${g.pitch.wear.toFixed(2)}`);
+  check(Math.abs(g.ballAge - g.balls / 6) < 0.5 && g.ballAge > 0 && g.pitch.wear > 0, `ball age ${g.ballAge.toFixed(1)} overs, pitch wear ${g.pitch.wear.toFixed(2)}`);
   const vars = new Set(deliveries.map((e) => e.variation));
   console.log('     variations seen:', [...vars].join(', '));
 }

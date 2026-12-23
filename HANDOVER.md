@@ -127,3 +127,11 @@ User request: "arrow for hitting; Space + arrow is a power hit (six); arrow with
 - **Ball:** the leather is a brighter red (`#d01a22`) and the speed trail is red instead of white.
 - **Measured (12 ms timing spread, perfect footwork aside from difficulty noise):** ↑ ground gives mostly FOURs; ↑ power gives SIXes; ←/→ ground give mostly singles; ←/→ power give mostly SIXes with some catches; ↓ gives DEFENDED. On Hard, ← power connects only about 51%, because slogging across the line at balls outside off misses.
 - **Not browser-verified locally** in this update: starting a local server was blocked in the session. The logic is covered by the headless tests and a stubbed-DOM HUD check.
+
+## v2 realism (2026-12-23)
+Built by four parallel agents against `V2_CONTRACT.md` (event channel `game.emit` / `game.drainEvents`, shared fields on `game`).
+- **Bowling & physics:** `js/pitch.js`, `js/bowlers.js`, `bowling.js` (variations, `BowlingPlanner`), `physics.js` (active pitch, wind, ball hardness). Pace speed loss is 14% (CD 0.31, pitch mu 0.22, sideways `turn` multiplier).
+- **Batting:** footwork changes the contact point (`FOOT_CONTACT`), shot repertoire (`SHOT_DEFS` in bat.js, `chooseShot` in game.js), leave, edges from geometry, timing events, pads on real feet, `lbwVerdict()`.
+- **Rules/fielding:** `js/rules.js` (formats, extras, free hit, Umpire with error, DRS), `js/fielding.js` (plans, circle limits, catch/drop odds), `js/running.js` (runners, throws, run-outs, auto-run). T20 headless: about 37–42% dots, 36–38% singles, 8–14% fours, about 4% sixes.
+- **Presentation:** `js/camera.js` (batting camera + ball follow only), `js/broadcast.js` (over card, DRS boxes, timing flash, help), `js/commentary.js`, `Presenter` in anim.js (umpire signals, celebrations, runners, fielder poses). Replays and extra TV cameras were left out on purpose: the user wants only what a player on the field would see.
+- **Known gaps:** the drawn bowler doesn't move with `game.bowlerFielder`; field plans are tuned to the test bot's shots; night lighting is still bright; the new crowd sounds haven't been checked by ear; motion-capture animation hasn't been done (it would need outside animation files).

@@ -987,7 +987,7 @@ export class Presenter {
       (g.fielders ?? []).forEach((f, i) => {
         if (i === tk || !f || (i > 1 && Math.hypot(f.x, f.z + 10) > 30)) return;
         const ch = S.fielders?.[i];
-        if (!ch || (f.action && typeof f.action === 'string' && f.action !== 'field')) return;
+        if (!ch || (typeof f.action === 'string' && !['field', 'idle', 'run', 'gather'].includes(f.action))) return;
         const p = readyPose(f.x, f.z, Math.atan2(-f.x, -10 - f.z), 0);
         const ph = (age - 0.15) * 8 + i;
         const k = smooth((age - 0.15) / 0.25) * smooth((2.6 - age) / 0.3);

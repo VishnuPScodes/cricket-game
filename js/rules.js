@@ -22,8 +22,8 @@ export class Umpire {
   decide(trueOut, margin) { return Math.random() < this.errorChance(margin) ? !trueOut : trueOut; }
 }
 
-const NAMES = ['A. Rahane', 'J. Okafor', 'T. Lindqvist', 'M. Haddad', 'R. Castellano', 'S. Nakamura',
-  'D. Mbeki', 'L. Fairweather', 'K. Ostrowski', 'P. Varga', 'E. Kowalczyk'];
+const NAMES = ['A. Ravindel', 'J. Okafor', 'T. Lindqvist', 'M. Haddad', 'R. Castellano', 'S. Nakamura',
+  'D. Mbatha', 'L. Fairweather', 'K. Ostrowski', 'P. Varga', 'E. Kowalczyk'];
 
 export class Rules {
   constructor(game, opts = {}) {

@@ -171,18 +171,18 @@ check('singles outnumber boundaries', D.t['1'] > (D.t['4'] || 0) + (D.t['6'] || 
   check('T20 starts with 2 reviews', g.rules.reviewsLeft === 2);
   // force a wrong out decision and review it
   g.rules.umpire.decide = () => true;
-  g.state = 'play';
+  g.state = 'play'; g.del.noBall = false; g.freeHit = false;
   const d = g.rules.judge({ kind: 'lbw', trueOut: false, margin: -0.08, tracking: { hitting: false } });
   if (d.out) g.wicket('LBW');
   const w = g.wkts;
   const ok = g.rules.review();
   check('review overturns a wrong LBW', ok && g.wkts === w - 1 && g.rules.reviewsLeft === 2, g.message);
-  g.nextBall(); g.state = 'play';
+  g.nextBall(); g.state = 'play'; g.del.noBall = false; g.freeHit = false; // a random no-ball would void the dismissal
   const d2 = g.rules.judge({ kind: 'lbw', trueOut: true, margin: 0.1, tracking: { hitting: true } });
   if (d2.out) g.wicket('LBW');
   g.rules.review();
   check('unsuccessful review is lost', g.rules.reviewsLeft === 1);
-  g.nextBall(); g.state = 'play';
+  g.nextBall(); g.state = 'play'; g.del.noBall = false; g.freeHit = false; // a random no-ball would void the dismissal
   const d3 = g.rules.judge({ kind: 'lbw', trueOut: true, margin: 0.01, tracking: { hitting: true } });
   if (d3.out) g.wicket('LBW');
   const ev = [];

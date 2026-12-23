@@ -22,29 +22,36 @@ Pick a difficulty, set a target and chase it down before your overs or wickets r
 
 ## 🎮 Controls
 
-The arrow keys hit the ball. Pressing an arrow picks the direction and swings the bat at once, so the moment you press is your timing.
+Pressing an arrow chooses the shot and swings at once, so the moment you press is your timing. The exact shot depends on your footwork and where the ball arrives.
 
 | Key | Action |
 |---|---|
-| <kbd>←</kbd> | Hit to the leg side, along the ground |
-| <kbd>↑</kbd> | Hit straight, back past the bowler, along the ground |
-| <kbd>→</kbd> | Hit to the off side, along the ground |
-| <kbd>Space</kbd> + arrow | **Power hit:** the same direction, lofted in the air for a six |
-| <kbd>↓</kbd> | Block (a soft defensive push; no run, rarely out) |
+| <kbd>↑</kbd> | Straight drive |
+| <kbd>→</kbd> | Cover drive, or a square cut to a short ball |
+| <kbd>←</kbd> | On drive, leg glance, pull or hook |
+| <kbd>↓</kbd> | Forward or back defence |
+| <kbd>↓</kbd>+<kbd>←</kbd> / <kbd>↓</kbd>+<kbd>→</kbd> | Sweep / late cut (second arrow within 60 ms) |
+| <kbd>Space</kbd> + arrow | Loft the shot |
+| <kbd>L</kbd> / <kbd>X</kbd> | Leave the ball (careful: padding up can be LBW) |
+| hold <kbd>Shift</kbd> | Dance down the pitch |
+| hold <kbd>B</kbd> / <kbd>F</kbd> | Back foot / front foot (otherwise chosen by length) |
+| <kbd>R</kbd> / <kbd>N</kbd> | Run / no (send back) |
+| <kbd>A</kbd> | Toggle auto-running (on by default on Easy) |
+| <kbd>D</kbd> | Review your dismissal (DRS) within ~3 s |
+| <kbd>H</kbd> | Controls help · <kbd>Enter</kbd> closes an overlay |
 
-Tap <kbd>Space</kbd> before the ball arrives, or hold it, to arm a power hit. The **POWER** panel in the bottom-right corner lights up while it is armed. Tap <kbd>Space</kbd> again to cancel. The arrow you played lights up on the arrow pad.
-
-> **Tip:** timing matters most. The bat connects within about ±20 ms of the ideal moment, and only a strike within about ±10 ms comes off clean. Hitting to the leg side across the line of a ball outside off stump is the riskiest shot.
+> **Tip:** pulling a full ball or driving a short one is asking for trouble. The timing flash after each ball tells you how early or late you were.
 
 ## ⚙️ Match Setup
 
 | Option | Choices |
 |---|---|
+| Format | T20 (powerplay overs 1–6) · ODI (three powerplays) · Custom |
 | Difficulty | Easy · Medium · Hard |
-| Target | 20 · 30 · 50 · 100 |
-| Overs | 2 · 5 · 10 |
+| Target / Overs | for Custom: 20–100 runs, 2–10 overs |
+| Light | Day · Dusk · Night |
 
-Difficulty never slows the ball down. It changes how much the bowling varies and how forgiving the timing is. On Hard, a mistimed shot is punished much more.
+Every match has a random pitch (green, flat, dry, dusty) that wears as it goes, plus wind and cloud. Seven fictional bowlers rotate by over, each with their own arm, style and variations, and on Hard they bowl to a plan.
 
 ## 🛠️ Tech Stack
 
