@@ -5,6 +5,8 @@ import { Bat } from './bat.js';
 import { DIFFICULTY, makeDelivery, SIM_DT, launchBall, ballCondition, makeConditions } from './bowling.js';
 import { BowlingPlanner, bowlerInfo } from './bowlers.js';
 import { randomPitch, Pitch } from './pitch.js';
+import { Rules } from './rules.js';
+import { buildField } from './fielding.js';
 
 export const DT = SIM_DT;
 export const GROUND_CENTER = { x: 0, z: -10.06 };
@@ -23,27 +25,16 @@ export const SHOTS = {
   right: { aim: -0.6 },  // off side: cover / mid-off
   down: { aim: 0, block: true },
 };
-const DEAD_SPEED = 3;   // a hit ball slower than this...
-const DEAD_DIST = 22;   // ...this close to the striker is gathered by the bowler or a close fielder
-
-const FIELD = [
-  { x: 0.2, z: 14, reach: 1.5, speed: 5 },   // wicket-keeper
-  { x: 2.4, z: 14.5, reach: 1.3 },           // slip
-  { x: 24, z: -3 },                          // point
-  { x: 22, z: -22 },                         // cover
-  { x: 9, z: -36 },                          // mid-off
-  { x: -9, z: -36 },                         // mid-on
-  { x: -24, z: -17 },                        // mid-wicket
-  { x: -26, z: 3 },                          // square leg
-  { x: -24, z: 40 },                         // fine leg
-  { x: 26, z: 38 },                          // third man
-];
+// Keeper first, then nine. Rules (rules.js) replaces this per over with a named field plan.
+const FIELD = buildField('powerplay', { maxOutside: 2 });
 
 export class Game {
   constructor() {
     this.ball = new Ball();
     this.bat = new Bat();
-    this.fielders = FIELD.map((f) => ({ home: f, x: f.x, z: f.z, reach: f.reach || 1.1, speed: f.speed || 7 }));
+    // per fielder: home position, live position, and hints for anim: action ('idle'|'run'|'dive'|
+    // 'catch'|'gather'|'throw'|'misfield') and throwTarget {x, z, end, kind}
+    this.fielders = FIELD.map((f) => ({ home: f, x: f.x, z: f.z, reach: f.reach, speed: f.speed, keeper: !!f.keeper, name: f.name, action: 'idle', throwTarget: null }));
     this.bowler = { x: 0.6, z: -30 };
     this.state = 'menu';
     this.aim = 0;     // bat yaw (rad), + = leg side
@@ -67,6 +58,7 @@ export class Game {
     this.target = target;
     this.totalBalls = overs * 6;
     this.overs = overs;
+    this.rules = new Rules(this, arguments[0]); // v2 rules: sets this.format (and overs/target for T20/ODI/Test)
     this.runs = 0; this.wkts = 0; this.balls = 0;
     this.outcome = null;
     this.power = false;
@@ -117,6 +109,7 @@ export class Game {
     this.retarget();
     this.bat.P = { ...this.bat.Pt };
     this.bat.reset();
+    this.rules?.beforeBall(this);
   }
 
   // ---- input ----
@@ -155,11 +148,11 @@ export class Game {
   step(dt) {
     if (this.state === 'runup') return this.stepRunup(dt);
     if (this.state === 'play') return this.stepPlay(dt);
-    if (this.state === 'result') {
-      this.t += dt;
-      if (this.batHit && !this.taker) stepBall(this.ball, dt);
-      if (this.t > 2.2) this.nextBall();
+    if (this.state === 'live') { // byes / leg-byes: the ball is live without a bat hit
+      stepBall(this.ball, dt); this.bat.update(dt); this.t += dt;
+      return this.stepLive(dt);
     }
+    if (this.state === 'result') return this.rules.stepResult(dt);
   }
 
   stepRunup(dt) {
@@ -236,10 +229,9 @@ export class Game {
     this.finish({ runs: 0, msg: 'NO RUN' });
   }
 
+  // wides (by the batter's position) and byes live in rules.js
   deadUnhit() {
-    const c = this.crease;
-    const wide = c && (c.x > 0.95 || c.x < -0.75 || c.y > 2.0);
-    if (wide) return this.finish({ runs: 0, extras: 1, legal: false, msg: 'WIDE' });
+    if (this.rules.unhit(this)) return;
     this.finish({ runs: 0, msg: this.bat.started ? 'BEATEN' : 'NO RUN' });
   }
 
@@ -258,49 +250,13 @@ export class Game {
     this.lastPick = 0;
   }
 
+  // The ball is off the bat: live play (running, fielding, throws) is in running.js.
   pickChasers() {
-    const b = this.ball;
-    const bounced = b.bounces > this.bouncesAtHit;
-    const tx = bounced ? b.p.x + b.v.x * 1.0 : this.landing.x;
-    const tz = bounced ? b.p.z + b.v.z * 1.0 : this.landing.z;
-    this.chasers = [...this.fielders]
-      .sort((a, c) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(c.x - tx, c.z - tz))
-      .slice(0, 2);
+    if (!this.live.active) this.live.begin('hit');
   }
 
   stepLive(dt) {
-    const b = this.ball;
-    const ts = this.t - this.hitT;
-    const bounced = b.bounces > this.bouncesAtHit;
-
-    if (Math.hypot(b.p.x - GROUND_CENTER.x, b.p.z - GROUND_CENTER.z) > BOUNDARY_R) {
-      return this.scoreRuns(bounced ? 4 : 6, bounced ? 'FOUR' : 'SIX');
-    }
-    if (ts > 0.03 && hitsStumps(b.p)) return this.wicket('BOWLED');
-    // a block (or a dribbled mistime) dying near the pitch: no time to run
-    if (bounced && Math.hypot(b.v.x, b.v.z) < DEAD_SPEED && Math.hypot(b.p.x, b.p.z) < DEAD_DIST) {
-      return this.scoreRuns(0, this.played?.dir === 'down' ? 'DEFENDED' : 'NO RUN');
-    }
-
-    if (bounced && ts - this.lastPick > 0.2) { this.pickChasers(); this.lastPick = ts; }
-    this.chasers.forEach((f, k) => {
-      const tx = bounced ? b.p.x + b.v.x * 0.3 : this.landing.x;
-      const tz = bounced ? b.p.z + b.v.z * 0.3 : this.landing.z;
-      // the second man backs up a few metres short instead of colliding with the catcher
-      const backup = k === 1 && !bounced ? 3 : 0;
-      const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz) - backup, s = f.speed * dt;
-      if (d <= 0) return;
-      const n = Math.hypot(dx, dz);
-      const m = Math.min(s, d);
-      f.x += (dx / n) * m; f.z += (dz / n) * m;
-    });
-    for (const f of this.fielders) {
-      const near = Math.hypot(f.x - b.p.x, f.z - b.p.z);
-      // a catch: the ball comes down within arm's reach (a stretch or a dive) below about head-and-hands height
-      if (!bounced && b.p.y < 2.2 && ts > 0.08 && near < f.reach + 0.3) return this.take(f, 'catch') || this.wicket('CAUGHT');
-      if (bounced && b.p.y < 1.2 && near < f.reach) return this.take(f, 'field') || this.fielded(f, ts);
-    }
-    if (ts > 14) return this.fielded(this.chasers[0], ts);
+    this.live.step(dt);
   }
 
   // The fielder now holds the ball: it stops flying and sits in his hands (see main.js / anim.js).
@@ -315,7 +271,7 @@ export class Game {
     return false;
   }
 
-  // Runs come from how long the ball took to be fielded and returned.
+  // Legacy estimate (v1): runs from how long the ball took to be fielded and returned.
   fielded(f, ts) {
     const throwDist = Math.min(Math.hypot(f.x, f.z), Math.hypot(f.x, f.z - STUMPS.bowlerZ));
     const T = ts + throwDist / 25 + 0.5;
@@ -328,23 +284,42 @@ export class Game {
     this.finish({ runs, extras: nb ? 1 : 0, legal: !nb, msg: nb ? `${msg} + NO BALL` : msg });
   }
 
-  wicket(kind) {
+  // kind: 'BOWLED' | 'CAUGHT' | 'LBW' | 'RUN OUT' ...; info from running.js for run-outs
+  wicket(kind, info = {}) {
     if (kind === 'BOWLED') this.stumpsBroken = true;
-    if (this.del.noBall) return this.finish({ runs: 0, extras: 1, legal: false, msg: 'NO BALL - NOT OUT' });
-    this.finish({ runs: 0, wicket: true, msg: kind });
+    this.live?.stop();
+    const runout = kind === 'RUN OUT';
+    const ex = info.kind === 'bye' || info.kind === 'legbye';
+    const ran = runout ? info.runs || 0 : 0;
+    if (!runout && this.freeHit) return this.finish({ runs: 0, extras: this.del.noBall ? 1 : 0, legal: !this.del.noBall, msg: 'FREE HIT - NOT OUT', info });
+    if (!runout && this.del.noBall) return this.finish({ runs: 0, extras: 1, legal: false, msg: 'NO BALL - NOT OUT', info });
+    const nb = this.del.noBall ? 1 : 0;
+    this.finish({ runs: ex ? 0 : ran, extras: (ex ? ran : 0) + nb, legal: !nb, wicket: true, msg: kind, info });
   }
 
-  finish({ runs = 0, extras = 0, legal = !this.del.noBall, wicket = false, msg }) {
+  finish({ runs = 0, extras = 0, legal = !this.del.noBall, wicket = false, msg, info }) {
+    // off the pad and not out: the ball stays live for leg-byes
+    if (this.state === 'play' && this.padHit && !this.batHit && !wicket && !runs && !extras && legal && this.rules?.legBye(this)) return;
+    this.live?.stop();
     if (this.del.noBall && extras === 0 && !wicket) { extras = 1; msg = `${msg} + NO BALL`; }
     this.runs += runs + extras;
     if (wicket) this.wkts++;
     if (legal) this.balls++;
     this.message = msg;
     this.emit('result', { runs, extras, legal, wicket, msg });
+    this.rules?.afterBall({ runs, extras, legal, wicket, msg, info });
     this.state = 'result';
     this.t = 0;
+    if (!this.reviewOpen) this.checkEnd();
+  }
+
+  // Target reached, all out or out of balls? (deferred while a DRS review window is open)
+  checkEnd() {
     if (this.runs >= this.target) this.end('won');
-    else if (this.wkts >= 10 || this.balls >= this.totalBalls) this.end(this.runs === this.target - 1 ? 'tie' : 'lost');
+    else if (this.wkts >= 10 || this.balls >= this.totalBalls) {
+      this.end(!Number.isFinite(this.target) ? 'allout' : this.runs === this.target - 1 ? 'tie' : 'lost');
+    }
+    return this.state === 'end';
   }
 
   end(outcome) {

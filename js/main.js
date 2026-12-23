@@ -45,6 +45,19 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space') game.powerHeld = false; });
+
+// v2 running between the wickets and DRS (rules.js / running.js):
+// R = run / call another run, N or Escape = no / send back, D = review (DRS), A = toggle auto-run
+addEventListener('keydown', (e) => {
+  if (e.repeat || !game.rules || game.state === 'menu' || game.state === 'end') return;
+  const k = e.code;
+  if (k === 'KeyR') game.callRun('yes');
+  else if (k === 'KeyN' || k === 'Escape') game.callRun('no');
+  else if (k === 'KeyD') game.review();
+  else if (k === 'KeyA') { game.autoRun = !game.autoRun; game.live.auto = game.autoRun; game.emit('autoRun', { on: game.autoRun }); }
+  else return;
+  e.preventDefault();
+});
 addEventListener('blur', () => { game.powerHeld = false; });
 
 // ---- camera: behind the batsman at the crease; follows the ball after a hit ----
