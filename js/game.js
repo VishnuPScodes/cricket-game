@@ -1,8 +1,10 @@
 // Game rules & flow: deliveries, wickets, fielding, scoring, target chase.
 import { gauss, clamp } from './vec.js';
-import { Ball, stepBall, hitsStumps, BALL_R, STUMPS } from './physics.js';
-import { Bat, shotDef, classifyEdge, HORIZONTAL } from './bat.js';
-import { DIFFICULTY, makeDelivery, SIM_DT } from './bowling.js';
+import { Ball, stepBall, hitsStumps, BALL_R, STUMPS, setPitch, setWind } from './physics.js';
+import { Bat, shotDef, classifyEdge, HORIZONTAL, PHI_BACK } from './bat.js';
+import { DIFFICULTY, makeDelivery, SIM_DT, launchBall, ballCondition, makeConditions } from './bowling.js';
+import { BowlingPlanner, bowlerInfo } from './bowlers.js';
+import { randomPitch, Pitch } from './pitch.js';
 
 export const DT = SIM_DT;
 export const GROUND_CENTER = { x: 0, z: -10.06 };
@@ -23,7 +25,6 @@ const FOOT_REACT = 0.1;     // s after release before the auto footwork moves
 const LEG = { hx: 0.11, hz: 0.1, top: 0.9 }; // a padded leg as a box (half-sizes, height)
 export const COMBO_WINDOW = 0.06; // two arrows within this many seconds make a combination shot
 export const PERFECT_MS = 12;
-const TIMING_BIAS = 0;      // ms: contact happens a hair before the bat reaches phiT (box thickness)
 
 // Arrow keys play the shot: the arrow picks the direction and starts the swing. Which actual
 // shot that is depends on the footwork and the ball (see chooseShot). Without power the ball is
@@ -47,10 +48,10 @@ export function chooseShot(dirs, foot, c) {
   if (has('up') && has('right')) return 'cover drive';
   if (has('down')) return foot === 'back' ? 'back defence' : 'forward defence';
   if (has('up')) return 'straight drive';
-  if (has('right')) return foot === 'back' || y > 1.0 ? 'square cut' : 'cover drive';
+  if (has('right')) return foot === 'back' || y > 0.85 ? 'square cut' : 'cover drive';
   if (has('left')) {
-    if (y >= 1.4) return 'hook';
-    if (foot === 'back' || y > 0.95) return 'pull';
+    if (y >= 1.3) return 'hook';
+    if (foot === 'back' || y > 0.8) return 'pull';
     return x < -0.12 ? 'leg glance' : 'on drive';
   }
   return null;
@@ -79,11 +80,10 @@ export function lbwVerdict(ball, impact, shotOffered) {
     stepBall(c, DT);
     if (!hitting && hitsStumps(c.p)) hitting = true;
     if (!atStumps && pz < STUMPS.z && c.p.z >= STUMPS.z) atStumps = { x: c.p.x, y: c.p.y };
-    if (i % 10 === 9) pts.push({ ...c.p });
+    pts.push({ ...c.p });
   }
-  pts.push({ ...c.p });
-  const step = Math.max(1, Math.ceil(pts.length / 40));
-  const path = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+  const path = [];
+  for (let k = 0; k < 40; k++) path.push(pts[Math.round((k * (pts.length - 1)) / 39)]);
   // how far inside the stumps the ball's centre is predicted (m); < 0 = missing. DRS can use it
   // for "umpire's call" (a positive margin smaller than BALL_R = less than half the ball hitting).
   const margin = atStumps ? Math.min(W - Math.abs(atStumps.x), STUMPS.height + 0.015 + BALL_R - atStumps.y) : -1;
@@ -140,7 +140,7 @@ export class Game {
   emit(type, data = {}) { this.events.push({ type, t: this.t, ...data }); }
   drainEvents() { const e = this.events; this.events = []; return e; }
 
-  start({ difficulty, target, overs }) {
+  start({ difficulty, target, overs, pitch, conditions }) {
     this.cfg = DIFFICULTY[difficulty];
     this.target = target;
     this.totalBalls = overs * 6;
@@ -149,13 +149,41 @@ export class Game {
     this.outcome = null;
     this.power = false;
     this.bat.configure(this.cfg);
+    // v2 bowling: pitch, weather, ball and a planning bowling attack for this match
+    this.pitch = pitch ? new Pitch(pitch) : randomPitch();
+    this.conditions = conditions || makeConditions();
+    setPitch(this.pitch);
+    setWind(this.conditions.wind);
+    this.planner = new BowlingPlanner(this.cfg, difficulty);
+    this.matchOvers = this.format === 'Test' ? 90 : this.format === 'ODI' ? 50 : overs;
+    this.ballAge = 0;
+    this.del = null; this.pitchMark = null;
     this.nextBall();
   }
 
   nextBall() {
+    // tell the bowler what happened to the last ball (and fill in the pitch map)
+    if (this.del && this.planner) {
+      const runs = this.runs - (this.prevRuns ?? 0);
+      const wicket = this.wkts > (this.prevWkts ?? 0);
+      this.planner.observe({ runs, wicket, msg: this.message });
+      if (this.pitchMark) this.pitchMark.outcome = this.message;
+    }
+    this.prevRuns = this.runs; this.prevWkts = this.wkts;
     this.state = 'runup';
     this.t = 0;
-    this.del = makeDelivery(this.cfg);
+    const p = this.planner;
+    if (p) {
+      p.setBatter(this.wkts); // memory per batter: a new batter after each wicket
+      this.ballAge = this.balls / 6;
+      this.ballCond = ballCondition(this.ballAge, this.matchOvers);
+      this.pitch.update(this.balls, this.matchOvers * 6);
+      const over = Math.floor(this.balls / 6);
+      const ctx = { pitch: this.pitch, ball: this.ballCond, conditions: this.conditions };
+      if (over !== p.over) p.startOver(over, ctx);
+      this.bowlerInfo = bowlerInfo(p.bowler);
+      this.del = makeDelivery(this.cfg, { ...ctx, bowler: p.bowler, plan: p.plan(ctx) });
+    } else this.del = makeDelivery(this.cfg);
     this.pred = null; this.noise = { x: 0, y: 0 };
     this.batHit = false; this.padHit = false; this.crease = null; this.taker = null;
     this.stumpsBroken = false;
@@ -212,9 +240,9 @@ export class Game {
     const d = this.del;
     if (!d) return 'front';
     const L = d.length + gauss() * (this.cfg?.noise || 0) * 40;
-    if (L < 5.8) return 'front';
-    if (L > 7.2) return 'back';
-    return this.predictAt(CONTACT_Z).p.y > 0.85 ? 'back' : 'front';
+    if (L < 6.5) return 'front';
+    if (L > 8.5) return 'back';
+    return this.predictAt(CONTACT_Z).p.y > 0.65 ? 'back' : 'front';
   }
 
   // Plan the shot for these arrows: footwork, shot, contact point and the time to swing.
@@ -245,7 +273,7 @@ export class Game {
     const x = c.x + (this.noise?.x || 0);
     if (mode === 'front' || mode === 'down') {
       const fz = def?.name === 'sweep' ? cz + 0.12 : cz + (mode === 'down' ? 0.25 : 0.2);
-      bf.frontT = { x: clamp(x - 0.15, -0.6, 0.35), z: fz };
+      bf.frontT = { x: clamp(x - (def?.padGap ?? 0.18), -0.7, 0.35), z: fz };
       bf.backT = mode === 'down' ? { x: bf.frontT.x - 0.05, z: fz + 0.5 } : { ...STANCE.back };
     } else if (mode === 'back') {
       // back and across: the back foot goes towards off stump, the front foot follows
@@ -260,7 +288,7 @@ export class Game {
   stepFeet(dt) {
     const bf = this.batterFoot;
     if (!bf.committed && this.t < FOOT_REACT) return;
-    const s = FOOT_SPEED * dt;
+    const s = FOOT_SPEED * (bf.mode === 'down' ? 1.4 : 1) * dt;
     for (const [k, kt] of [['back', 'backT'], ['front', 'frontT']]) {
       const f = bf[k], t = bf[kt], dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz);
       if (d <= s) { f.x = t.x; f.z = t.z; } else { f.x += (dx / d) * s; f.z += (dz / d) * s; }
@@ -289,10 +317,11 @@ export class Game {
     const plan = this.planShot(dirs, this.played?.power || power);
     if (!plan || plan.name === this.batterShot) return false;
     this.dirs = dirs;
-    plan.ttc = this.bat.timeToContact(plan.def.phiT, plan.def.drive);
     this.commitShot(plan, this.played?.power || power);
-    const elapsed = this.t - this.pressT;
-    this.pressErr = plan.ttc - (plan.tRem + elapsed);
+    // the swing restarts for the new shot from the moment of the second key (still in the backlift)
+    const bat = this.bat;
+    bat.phi = PHI_BACK; bat.omega = 0; bat.t = 0; bat.started = false;
+    this.swing();
     return true;
   }
 
@@ -313,6 +342,9 @@ export class Game {
     this.pred = { x: c.x, y: clamp(c.y, yl, yh), z: plan.cz };
     this.shotNoise = { x: (this.noise?.x || 0) + err.x, y: (this.noise?.y || 0) + err.y };
     this.bat.aimAt(this.pred, def.yaw, def, this.shotNoise);
+    // the body and hands have to be in position by contact (well before it for a clean shot)
+    const dist = Math.hypot(this.bat.Pt.x - this.bat.P.x, this.bat.Pt.y - this.bat.P.y, this.bat.Pt.z - this.bat.P.z);
+    this.bat.footFast = dist / Math.max(0.05, 0.6 * plan.ttc);
     this.batterFoot.committed = true;
     this.setFoot(foot, c, plan.cz, def);
     this.emit('shot', { name, foot });
@@ -392,13 +424,18 @@ export class Game {
     b.w = { x: 0, y: 0, z: 0 };
   }
 
+  // Seconds the swing runs late (+) / early (-) after the instinctive correction (bat.start).
+  effTiming() {
+    const raw = this.pressErr ?? 0;
+    return Math.abs(raw) < 0.12 ? raw * (1 - (this.cfg?.timingAssist || 0)) : raw;
+  }
+
   // The ball got past the bat (or the batter never got bat on it): timing feedback.
   noteMiss() {
     if (this.timingDone || !this.bat.started) return;
     this.timingDone = true;
     const raw = this.pressErr ?? 0;
-    const eff = Math.abs(raw) < 0.12 ? raw * (1 - (this.cfg?.timingAssist || 0)) : raw;
-    this.lastTiming = { ms: Math.round(eff * 1000), raw: Math.round(raw * 1000), verdict: 'missed' };
+    this.lastTiming = { ms: Math.round(this.effTiming() * 1000), raw: Math.round(raw * 1000), verdict: 'missed' };
     this.emit('timing', { ms: this.lastTiming.ms, verdict: 'missed' });
   }
 
@@ -426,15 +463,19 @@ export class Game {
 
   release() {
     const d = this.del, b = this.ball;
-    b.reset();
-    b.p = { ...d.p0 }; b.v = { ...d.v0 }; b.w = { ...d.w };
-    b.swing = d.swing; b.swingOn = true; b.seamKick = d.seam;
+    launchBall(b, d);
     // Batsman reads the delivery (footwork). Imperfect on higher difficulty.
     const c = b.clone();
     let n = 0;
     for (; n < 20000 && c.p.z < CONTACT_Z; n++) stepBall(c, DT);
     this.pred = { ...c.p };
     this.flightTime = n * DT;
+    const fb = c.firstBounce;
+    // pitch map entry (the outcome is filled in when the next ball starts)
+    this.pitchMark = fb ? { x: fb.x, z: fb.z, outcome: null } : { x: c.p.x, z: c.p.z, outcome: null, fullToss: true };
+    this.stats?.pitchMap?.push(this.pitchMark);
+    this.stats?.speeds?.push(Math.round(d.speedKmh));
+    this.emit?.('delivery', { bowler: d.bowler, kind: d.kind, speedKmh: d.speedKmh, variation: d.variation, pitch: d.pitch });
     const sd = this.cfg.noise;
     this.noise = { x: gauss() * sd, y: gauss() * sd * 1.5 };
     this.retarget();
@@ -492,8 +533,8 @@ export class Game {
     this.hitInfo = hit;
     this.batHit = true;
     this.hitT = this.t;
-    // timing: how far the bat was from its ideal contact angle when it met the ball
-    const ms = Math.round(this.bat.lateness(hit.phi) * 1000 - TIMING_BIAS);
+    // timing: how early/late the bat's swing ran against the ideal (after the difficulty's assist)
+    const ms = Math.round(this.effTiming() * 1000);
     const verdict = Math.abs(ms) < PERFECT_MS ? 'perfect' : ms < 0 ? 'early' : 'late';
     this.timingDone = true;
     this.lastTiming = { ms, raw: Math.round((this.pressErr ?? 0) * 1000), verdict };
@@ -502,6 +543,9 @@ export class Game {
     this.lastEdge = edge;
     hit.edgeKind = edge ? edge.kind : null;
     if (edge) this.emit('edge', { kind: edge.kind, thick: edge.thick });
+    // an old, soft ball comes off the bat a little slower
+    const hd = b.hardness ?? 1;
+    if (hd !== 1) { b.v.x *= hd; b.v.y *= hd; b.v.z *= hd; hit.exitSpeed *= hd; }
     this.bouncesAtHit = b.bounces;
     b.swingOn = false; b.rolling = false; b.stopped = false;
     // Where will it first come down to chest height (a catch) or the ground? Fielders run there.

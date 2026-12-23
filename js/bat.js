@@ -36,16 +36,16 @@ export const SHOT_TYPES = {
 //  pMinY - lowest the hands' pivot can go (kneeling for the sweep)
 //  foot  - the footwork the shot forces ('front'/'back'), if any
 const DRIVE = { roll: 0, tilt: 0, phiT: -0.12, faceT: -0.14, drive: 1, grip: 1, loft: { phiT: 0.3, faceT: 0.32 } };
-const HORIZ = { phiT: 0, faceT: 0, drive: 1, grip: 1, yawK: 0.5, loft: { tilt: 0.32 } };
+const HORIZ = { phiT: 0, faceT: 0, drive: 1, grip: 1, yawK: 0.5, pMinY: 0.5, loft: { tilt: 0.32 } };
 export const SHOT_DEFS = {
-  'straight drive': { ...DRIVE, yaw: 0, y: [0.05, 0.95], x: [-0.2, 0.3] },
-  'cover drive': { ...DRIVE, yaw: -0.6, y: [0.05, 0.95], x: [0.0, 0.75] },
-  'on drive': { ...DRIVE, yaw: 0.45, y: [0.05, 0.95], x: [-0.35, 0.18] },
-  'leg glance': { ...DRIVE, yaw: 1.1, faceT: -0.1, drive: 0.4, grip: 0.8, y: [0.2, 1.05], x: [-0.6, 0.12], loft: null },
-  'square cut': { ...HORIZ, yaw: -1.45, roll: -1.35, tilt: -0.12, y: [0.55, 1.35], x: [0.12, 0.95] },
-  'late cut': { ...HORIZ, yaw: -1.05, roll: -1.35, tilt: -0.1, drive: 0.45, grip: 0.8, y: [0.45, 1.2], x: [0.1, 0.95], foot: 'back', loft: null },
-  pull: { ...HORIZ, yaw: 0.95, roll: 1.35, tilt: -0.1, y: [0.8, 1.45], x: [-0.4, 0.45] },
-  hook: { ...HORIZ, yaw: 1.3, roll: 1.5, tilt: 0.05, y: [1.35, 2.1], x: [-0.5, 0.4] },
+  'straight drive': { ...DRIVE, yaw: 0, y: [0.05, 0.85], x: [-0.2, 0.3] },
+  'cover drive': { ...DRIVE, yaw: -0.6, y: [0.05, 0.85], x: [0.0, 0.75] },
+  'on drive': { ...DRIVE, yaw: 0.45, y: [0.05, 0.85], x: [-0.35, 0.18] },
+  'leg glance': { ...DRIVE, padGap: 0.27, yaw: 1.1, faceT: -0.1, drive: 0.4, grip: 0.8, y: [0.2, 1.05], x: [-0.6, 0.12], loft: null },
+  'square cut': { ...HORIZ, yaw: -1.25, roll: -1.35, tilt: -0.12, y: [0.45, 1.3], x: [0.12, 0.95] },
+  'late cut': { ...HORIZ, yaw: -1.05, roll: -1.35, tilt: -0.1, drive: 0.45, grip: 0.8, y: [0.35, 1.1], x: [0.1, 0.95], foot: 'back', loft: null },
+  pull: { ...HORIZ, yaw: 0.95, roll: 1.35, tilt: -0.1, y: [0.7, 1.4], x: [-0.4, 0.45] },
+  hook: { ...HORIZ, yaw: 1.3, roll: 1.5, tilt: 0.05, y: [1.25, 2.1], x: [-0.5, 0.4] },
   sweep: { ...HORIZ, yaw: 1.0, roll: 1.2, tilt: -0.1, y: [0.12, 0.7], x: [-0.5, 0.55], pMinY: 0.45, foot: 'front' },
   'forward defence': { ...DRIVE, yaw: 0, phiT: -0.12, faceT: -0.1, drive: 0.2, grip: 0.35, y: [0, 1.0], x: [-0.35, 0.6], loft: null },
   'back defence': { ...DRIVE, yaw: 0, phiT: -0.12, faceT: -0.1, drive: 0.2, grip: 0.35, y: [0.2, 1.4], x: [-0.35, 0.6], loft: null },
@@ -72,7 +72,7 @@ export function classifyEdge(hit) {
   const { nl, side, X } = hit;
   if (nl[1] < -0.6) return { kind: 'bottom', thick: false };            // the toe of the bat
   const onSide = Math.abs(nl[0]) > 0.5;
-  if (!onSide && Math.abs(side) < 0.78) return null;                    // the face
+  if (!onSide && Math.abs(side) < 0.88) return null;                    // the face
   const sg = Math.sign(onSide ? nl[0] : side) || 1;
   const ey = X.y * sg, ex = X.x * sg;                                   // edge's outward direction
   const thick = !onSide;
@@ -103,6 +103,7 @@ export class Bat {
     this.phi = PHI_BACK; this.omega = 0; this.t = 0;
     this.started = false; this.swinging = false;
     this.leaving = false;
+    this.footFast = 0;   // set per shot: how fast the body/hands must get into position
     this.cur = this.poseAt(this.phi);
     this.prev = this.cur;
   }
@@ -180,7 +181,7 @@ export class Bat {
   update(dt) {
     // footwork: settles into the stance at walking pace; once the shot is chosen it moves fast
     // (the shot is picked with the swing, so the feet have to get there inside the downswing)
-    const d = sub(this.Pt, this.P), dl = len(d), step = (this.started ? FOOT_FAST : 4) * dt;
+    const d = sub(this.Pt, this.P), dl = len(d), step = (this.started ? Math.max(FOOT_FAST, this.footFast || 0) : 4) * dt;
     this.P = dl > step ? add(this.P, scale(d, step / dl)) : { ...this.Pt };
     if (this.swinging) {
       this.t += dt;
