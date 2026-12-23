@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "dev": "python3 -m http.server 8765",
-    "test": "node tests/physics-test.js && node tests/game-test.js"
+    "test": "node tests/physics-test.js && node tests/bowling-test.js && node tests/game-test.js"
   }
 }
