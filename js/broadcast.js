@@ -230,9 +230,15 @@ export function timingFlash(verdict, ms) {
 
 // ---------------- help ----------------
 const HELP = [
-  ['← ↑ →', 'Hit along the ground: leg / straight / off'],
-  ['Space + arrow', 'Power (lofted) hit'],
-  ['↓', 'Block'],
+  ['↑', 'Straight drive'],
+  ['→', 'Cover drive / square cut (short ball)'],
+  ['←', 'On drive / glance / pull / hook'],
+  ['↓', 'Defensive block'],
+  ['↓+← / ↓+→', 'Sweep / late cut (second arrow within 60 ms)'],
+  ['Space + arrow', 'Loft the shot'],
+  ['L / X', 'Leave the ball'],
+  ['Shift (hold)', 'Dance down the pitch'],
+  ['B / F (hold)', 'Back foot / front foot (else automatic)'],
   ['Enter', 'Close overlay / ball tracking'],
   ['H', 'Show / hide this help'],
 ];

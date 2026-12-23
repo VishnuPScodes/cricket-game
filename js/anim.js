@@ -170,7 +170,20 @@ export class Animator {
     const ch = this.S.batsman, bat = g.bat, pose = bat.cur, body = g.body, t = this.tmp;
     const s = clamp((bat.phi - PHI_BACK) / (PHI_END - PHI_BACK), 0, 1);
     const released = g.state !== 'runup' && g.state !== 'menu';
-    const k = released ? smooth((this.relT - 0.04) / 0.26) : 0; // front-foot stride
+    // Footwork comes from the game (g.batterFoot: the feet really move there, the pads follow
+    // them). Root-local coordinates: +x = towards the bowler, +z = off side.
+    const bf = g.batterFoot;
+    const toLocal = (f) => [body.z - f.z, f.x - body.x];
+    const [fLx, fLz] = bf ? toLocal(bf.front) : [lerp(0.22, 0.6, released ? smooth((this.relT - 0.04) / 0.26) : 0), 0.08];
+    const mode = bf?.mode || 'none';
+    const k = clamp((fLx - 0.22) / 0.5, 0, 1);              // how far the front foot has strided
+    const kb = mode === 'back' ? clamp((-0.97 - bf.back.z) / 0.5, 0, 1) : 0; // weight back
+    const fMove = bf ? Math.hypot(bf.frontT.x - bf.front.x, bf.frontT.z - bf.front.z) : 0;
+    const shotName = g.batterShot || '';
+    const sweep = shotName === 'sweep' ? smooth(k * 1.3) : 0;  // down on the back knee
+    // leave: bat lifted high over the shoulder, well out of the line
+    this.leaveK = g.leaving ? Math.min(1, (this.leaveK || 0) + dt / 0.18) : 0;
+    const lv = smooth(this.leaveK);
     const trig = g.state === 'runup' ? smooth((0.45 - this.toRelease(g)) / 0.3) : 1; // trigger movement
     // ---- visual bat pose ----
     // Before the swing the physics bat is not collidable, so we show a real stance (bat grounded
@@ -189,6 +202,12 @@ export class Animator {
     batBasis(vb.qB, t.a.set(0.18, 0.72, 0.67), t.b.set(0.85, -0.35, -0.15));
     vb.H.lerpVectors(vb.Hs, vb.Hb, lift);
     vb.q.slerpQuaternions(vb.qS, vb.qB, lift);
+    if (lv > 0) {
+      vb.Hf.set(bx + 0.05, 1.62, bz + 0.05);
+      batBasis(vb.qF, t.a.set(0.1, 0.75, 0.65), t.b.set(0.9, 0.2, 0.1));
+      vb.H.lerp(vb.Hf, lv);
+      vb.q.slerp(vb.qF, lv);
+    }
     const w = bat.started ? smooth((bat.phi - PHI_BACK) / (PHI_BLEND - PHI_BACK)) : 0;
     if (w > 0) {
       vb.m.makeBasis(t.a.set(pose.X.x, pose.X.y, pose.X.z), t.b.set(pose.Y.x, pose.Y.y, pose.Y.z), t.c.set(pose.Z.x, pose.Z.y, pose.Z.z));
@@ -203,7 +222,9 @@ export class Animator {
       const c = Math.cos(yaw), sn = Math.sin(yaw);
       const rot = (x, z) => [x * c + z * sn, -x * sn + z * c];
       const [hx0, hz0] = rot(0.12, -0.3);
-      vb.Hf.set(bx + hx0, 1.5 + 0.12 * g.shot, bz + hz0);
+      // cuts finish low and wide on the off side; pulls/hooks/sweeps round the body
+      const low = shotName.includes('cut') ? 0.4 : sweep > 0 ? 0.7 : 0;
+      vb.Hf.set(bx + hx0, 1.5 + 0.12 * g.shot - low, bz + hz0);
       const [ux, uz] = rot(-0.25, 0.85);
       batBasis(vb.qF, t.a.set(ux, 0.45 + 0.15 * g.shot, uz), t.b.set(0.2, -1, -0.3));
       vb.H.lerp(vb.Hf, wf);
@@ -216,21 +237,22 @@ export class Animator {
     const top = t.c.copy(H).addScaledVector(Y, -0.06);
     const bot = t.d.copy(H).addScaledVector(Y, -0.155);
     // Front-foot stride towards the line of the ball (root-local: +x = towards the bowler, +z = off side).
-    const strideX = clamp(bz - bat.Pt.z + 0.12, 0.42, 0.72);
-    const strideZ = clamp(bat.Pt.x - bx - 0.2, 0.06, 0.45);
     const ft = wf; // follow-through amount
     const p = {
       x: body.x, z: body.z, yaw: Math.PI / 2,
       // knees flexed in the stance; the front knee bends further into the stride
       // athletic stance: hips flexed and pushed back, chest over the knees, weight on the balls of the feet
-      hipY: 0.835 - 0.02 * trig - 0.1 * k + 0.03 * ft, hipX: 0.04 + 0.2 * k, hipZ: -0.03 + 0.05 * k,
+      hipY: 0.835 - 0.02 * trig - 0.1 * k + 0.03 * ft - 0.03 * kb - 0.32 * sweep,
+      hipX: 0.04 + 0.45 * (fLx - 0.22) - 0.12 * kb, hipZ: -0.03 + 0.05 * k + 0.4 * (fLz - 0.08) * k,
       hipYaw: 0.08 + 0.5 * s, hipRoll: -0.06 * k, hipPitch: 0.2 - 0.08 * k,
       twist: 0.06 + 0.3 * s,
       // trigger: back foot moves a little back and across
-      footR: [-0.25 + 0.03 * trig, 0.08 + 0.05 * ft, 0.06 + 0.04 * trig], footYawR: 0.05 + 0.5 * ft, footPitchR: -0.55 * ft,
-      footL: [lerp(0.22, strideX, k), 0.08 + 0.1 * Math.sin(Math.PI * k), lerp(0.08, strideZ, k)], footYawL: 0.35 + 0.15 * k,
+      // (the back foot is the root's anchor: it moves with the footwork, see g.body)
+      footR: [-0.25 + 0.03 * trig * (1 - kb), 0.08 + 0.05 * ft + 0.06 * sweep, 0.06 + 0.04 * trig * (1 - kb)],
+      footYawR: 0.05 + 0.5 * ft + 0.4 * kb, footPitchR: -0.55 * Math.max(ft, sweep * 1.2),
+      footL: [fLx, 0.08 + clamp(fMove * 0.5, 0, 0.1), fLz], footYawL: 0.35 + 0.15 * k - 0.3 * kb,
       // knees point over the toes (towards point), not splayed
-      kneeL: [0.45, 0, 1], kneeR: [-0.05, 0, 1],
+      kneeL: [0.45, 0, 1], kneeR: [-0.05 + 0.6 * sweep, -0.8 * sweep, 1],
       handL: top, handR: bot, gripQ: vb.q,
       // top-hand elbow points at the bowler and stays high through the shot; bottom elbow tucked in
       elbowL: [1, lerp(-0.4, 0.5, Math.max(lift, w)), 0.35], elbowR: [-0.35, -1, lerp(0.25, -0.2, lift)],

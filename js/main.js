@@ -47,20 +47,39 @@ addEventListener('resize', () => {
 });
 
 
-// Arrows hit the ball: ← leg side, ↑ straight, → off side, ↓ block. On their own they keep it on
-// the ground; with Space (tapped beforehand, or held) the arrow plays a lofted power hit.
+// Arrows hit the ball: ↑ straight drive, → cover drive / square cut, ← on drive / pull / hook /
+// leg glance, ↓ forward / back defence (the actual shot depends on footwork and the ball).
+// Combos (second arrow within 60 ms): ↓+← sweep, ↓+→ late cut, ↑+← leg glance, ↑+→ cover drive.
+// Space (tapped beforehand, or held) lofts the shot. Footwork: hold Shift = dance down the pitch,
+// Ctrl or B = back foot, F = front foot, otherwise automatic. L or X = leave the ball.
 const ARROWS = { ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down' };
+const footKeys = new Set();
+function updateFoot() {
+  const mode = footKeys.has('down') ? 'down' : footKeys.has('back') ? 'back' : footKeys.has('front') ? 'front' : null;
+  if (game.setFootInput) game.setFootInput(mode); else game.footInput = mode;
+}
+const FOOT_KEYS = { ShiftLeft: 'down', ShiftRight: 'down', ControlLeft: 'back', ControlRight: 'back', KeyB: 'back', KeyF: 'front' };
 addEventListener('keydown', (e) => {
   sound.initSound();
   if (game.state === 'menu' || game.state === 'end') return;
   const k = e.code;
   if (k === 'Space') { if (!e.repeat) { game.powerHeld = true; game.togglePower(); } }
   else if (ARROWS[k]) { if (!e.repeat) game.play(ARROWS[k]); }
+  else if (FOOT_KEYS[k]) { footKeys.add(FOOT_KEYS[k] + ':' + k); footKeys.add(FOOT_KEYS[k]); updateFoot(); }
+  else if (k === 'KeyL' || k === 'KeyX') { if (!e.repeat) game.leave(); }
   else return;
   e.preventDefault();
 });
-addEventListener('keyup', (e) => { if (e.code === 'Space') game.powerHeld = false; });
-addEventListener('blur', () => { game.powerHeld = false; });
+addEventListener('keyup', (e) => {
+  if (e.code === 'Space') game.powerHeld = false;
+  const f = FOOT_KEYS[e.code];
+  if (f) {
+    footKeys.delete(f + ':' + e.code);
+    if (![...footKeys].some((x) => x.startsWith(f + ':'))) footKeys.delete(f);
+    updateFoot();
+  }
+});
+addEventListener('blur', () => { game.powerHeld = false; footKeys.clear(); updateFoot(); });
 
 // v2 keys, kept out of the gameplay keydown block: H help, Enter closes an overlay.
 addEventListener('keydown', (e) => {
