@@ -51,7 +51,14 @@ export class Game {
     this.played = null;   // the shot played this ball: { dir, power }
     this.message = '';
     this.stumpsBroken = false;
+    // v2 event channel: gameplay code calls emit(); presentation (main.js/ui.js/sound.js)
+    // calls drainEvents() once per frame. See V2_CONTRACT.md for event types.
+    this.events = [];
+    this.stats = { wagon: [], pitchMap: [], speeds: [] };
   }
+
+  emit(type, data = {}) { this.events.push({ type, t: this.t, ...data }); }
+  drainEvents() { const e = this.events; this.events = []; return e; }
 
   start({ difficulty, target, overs }) {
     this.cfg = DIFFICULTY[difficulty];
@@ -299,6 +306,7 @@ export class Game {
     if (wicket) this.wkts++;
     if (legal) this.balls++;
     this.message = msg;
+    this.emit('result', { runs, extras, legal, wicket, msg });
     this.state = 'result';
     this.t = 0;
     if (this.runs >= this.target) this.end('won');
