@@ -106,3 +106,201 @@ export function padHit() {
   noise(t, { type: 'lowpass', freq: 600, gain: 0.8, decay: 0.07 });
   tone(t, { freq: 110, gain: 0.4, decay: 0.08, drop: 0.8 });
 }
+
+// ---------------- crowd & voices ----------------
+let crowdBuf = null, crowdGain = null, crowdBase = 0.5, crowdOn = false;
+const CROWD_MAX = 0.16; // gain at base level 1
+
+function makeCrowdBuf() {
+  const len = ctx.sampleRate * 4;
+  const b = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    // pinkish noise with slow random "murmur" swells; crossfade the ends so the loop is seamless
+    let b0 = 0, b1 = 0, b2 = 0, env = 0.6, envT = 0.6;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0526;
+      if (i % 2200 === 0) envT = 0.45 + Math.random() * 0.55;
+      env += (envT - env) * 0.0004;
+      d[i] = (b0 + b1 + b2 + w * 0.18) * 0.22 * env;
+    }
+    const fade = ctx.sampleRate * 0.25 | 0;
+    for (let i = 0; i < fade; i++) {
+      const k = i / fade;
+      d[i] = d[i] * k + d[len - fade + i] * (1 - k);
+    }
+    const out = new Float32Array(len - fade);
+    out.set(d.subarray(0, len - fade));
+    d.fill(0); d.set(out);
+  }
+  return b;
+}
+
+// Looping ambient crowd bed. Idempotent.
+export function crowdStart() {
+  if (!ready() || crowdOn) return;
+  crowdOn = true;
+  if (!crowdBuf) crowdBuf = makeCrowdBuf();
+  crowdGain = ctx.createGain();
+  crowdGain.gain.value = 0;
+  crowdGain.gain.linearRampToValueAtTime(CROWD_MAX * crowdBase, ctx.currentTime + 2);
+  crowdGain.connect(master);
+  const loopLen = crowdBuf.duration - 0.25;
+  // two layers: a low hubbub and a brighter chatter band, each with a slowly drifting filter
+  for (const [freq, q, g, lfoF, depth, off] of [[520, 0.7, 1.0, 0.07, 160, 0], [1500, 1.1, 0.55, 0.11, 500, 1.7]]) {
+    const src = ctx.createBufferSource();
+    src.buffer = crowdBuf; src.loop = true; src.loopStart = 0; src.loopEnd = loopLen;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = lfoF;
+    const lg = ctx.createGain(); lg.gain.value = depth;
+    lfo.connect(lg).connect(bp.frequency);
+    const gg = ctx.createGain(); gg.gain.value = g;
+    src.connect(hp).connect(lp).connect(bp).connect(gg).connect(crowdGain);
+    src.start(ctx.currentTime, off % loopLen);
+    lfo.start();
+  }
+}
+
+export function setCrowdLevel(base = 0.5) {
+  crowdBase = Math.max(0, Math.min(1, base));
+  if (!ready() || !crowdGain) return;
+  const t = ctx.currentTime;
+  crowdGain.gain.cancelScheduledValues(t);
+  crowdGain.gain.setValueAtTime(crowdGain.gain.value, t);
+  crowdGain.gain.linearRampToValueAtTime(CROWD_MAX * crowdBase, t + 0.6);
+}
+
+// Temporarily raise the crowd bed.
+export function crowdSwell(amount = 1, dur = 3) {
+  if (!ready() || !crowdGain) return;
+  const t = ctx.currentTime, base = CROWD_MAX * crowdBase;
+  const peak = base * (1 + 2.5 * Math.max(0, amount));
+  const g = crowdGain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(peak, t + 0.3);
+  g.setTargetAtTime(base, t + 0.5, Math.max(0.2, dur / 3));
+}
+
+// one long noise source through a filter with a custom gain envelope
+function swell(t, { type = 'bandpass', freq, q = 0.7, peak, attack, hold = 0, release, dest = master }) {
+  const src = ctx.createBufferSource();
+  src.buffer = crowdBuf || noiseBuf; src.loop = true;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.setValueAtTime(peak, t + attack + hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + hold + release);
+  src.connect(f).connect(g).connect(dest);
+  src.start(t, Math.random() * 0.4);
+  src.stop(t + attack + hold + release + 0.05);
+  return f;
+}
+
+function clap(t, gain) {
+  noise(t, { freq: rnd(900, 2200), q: rnd(0.8, 1.6), gain, attack: 0.001, decay: rnd(0.02, 0.05) });
+}
+
+function claps(t0, dur, rate, gain) {
+  const n = Math.min(400, Math.floor(dur * rate));
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), tt = t0 + u * dur;
+    clap(tt, gain * (1 - 0.7 * u) * rnd(0.4, 1));
+  }
+}
+
+function whistle(t, gain) {
+  const o = ctx.createOscillator(), vib = ctx.createOscillator(), vg = ctx.createGain(), g = ctx.createGain();
+  const f = rnd(2000, 3000), d = rnd(0.25, 0.6);
+  o.frequency.setValueAtTime(f * 0.85, t);
+  o.frequency.linearRampToValueAtTime(f, t + 0.08);
+  o.frequency.linearRampToValueAtTime(f * rnd(0.8, 1.1), t + d);
+  vib.frequency.value = rnd(5, 9); vg.gain.value = f * 0.02;
+  vib.connect(vg).connect(o.frequency);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.03);
+  g.gain.setValueAtTime(gain, t + d - 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(master);
+  o.start(t); vib.start(t); o.stop(t + d + 0.02); vib.stop(t + d + 0.02);
+}
+
+// Big crowd roar: six (1), four (~0.6), wicket.
+export function cheer(intensity = 1) {
+  if (!ready()) return;
+  if (!crowdBuf) crowdBuf = makeCrowdBuf();
+  const t = ctx.currentTime, k = Math.max(0.2, Math.min(1.5, intensity));
+  const len = 1.6 + 1.2 * k;
+  swell(t, { freq: 900, q: 0.5, peak: 0.55 * k, attack: 0.25, hold: len * 0.3, release: len * 0.7 });
+  swell(t, { freq: 2400, q: 0.8, peak: 0.22 * k, attack: 0.35, hold: len * 0.25, release: len * 0.6 });
+  swell(t, { type: 'lowpass', freq: 400, peak: 0.25 * k, attack: 0.3, hold: len * 0.2, release: len * 0.8 });
+  const nw = Math.round(1 + 3 * k);
+  for (let i = 0; i < nw; i++) whistle(t + rnd(0.15, len * 0.6), 0.05 * k);
+  claps(t + 0.2, len, 40 * k, 0.12 * k);
+  crowdSwell(k, len + 1);
+}
+
+// formant voice: sawtooth through parallel bandpass filters; returns {o, filters}
+function voice(t, dur, { f0, formants, gain, dest = master }) {
+  const o = ctx.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0, t);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.06);
+  g.gain.setValueAtTime(gain, t + dur * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.connect(dest);
+  const filters = formants.map(([f, q, a]) => {
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(f, t); bp.Q.value = q;
+    const fg = ctx.createGain(); fg.gain.value = a;
+    o.connect(bp).connect(fg).connect(g);
+    return bp;
+  });
+  o.start(t); o.stop(t + dur + 0.02);
+  return { o, filters };
+}
+
+// Crowd "oooh" (beaten / edge / near miss).
+export function groan() {
+  if (!ready()) return;
+  if (!crowdBuf) crowdBuf = makeCrowdBuf();
+  const t = ctx.currentTime, dur = 1.25;
+  for (let i = 0; i < 6; i++) {
+    const f0 = rnd(140, 260), st = t + rnd(0, 0.12);
+    const v = voice(st, dur, { f0, gain: 0.05, formants: [[rnd(420, 520), 6, 1], [rnd(820, 950), 7, 0.5], [rnd(2300, 2600), 8, 0.12]] });
+    v.o.frequency.linearRampToValueAtTime(f0 * rnd(1.05, 1.15), st + 0.25);
+    v.o.frequency.exponentialRampToValueAtTime(f0 * 0.7, st + dur);
+    v.o.detune.value = rnd(-30, 30);
+  }
+  swell(t, { freq: 700, q: 0.8, peak: 0.12, attack: 0.2, hold: 0.3, release: 0.9 });
+}
+
+// Fielders' "howzat!" appeal.
+export function appeal() {
+  if (!ready()) return;
+  const t = ctx.currentTime, dur = 0.75, n = 4;
+  for (let i = 0; i < n; i++) {
+    const f0 = rnd(180, 260), st = t + rnd(0, 0.06);
+    const v = voice(st, dur, { f0, gain: 0.07, formants: [[600, 5, 1], [1000, 6, 0.6], [2500, 8, 0.15]] });
+    v.o.detune.value = rnd(-25, 25);
+    v.o.frequency.linearRampToValueAtTime(f0 * 1.35, st + 0.3);
+    v.o.frequency.exponentialRampToValueAtTime(f0 * 0.8, st + dur);
+    // 'ow' -> 'zat' (ae)
+    const [f1, f2] = v.filters;
+    f1.frequency.setValueAtTime(600, st + 0.2); f1.frequency.linearRampToValueAtTime(380, st + 0.32);
+    f1.frequency.linearRampToValueAtTime(720, st + 0.42);
+    f2.frequency.setValueAtTime(1000, st + 0.2); f2.frequency.linearRampToValueAtTime(1700, st + 0.42);
+  }
+  noise(t + 0.3, { type: 'highpass', freq: 4000, gain: 0.12, attack: 0.01, decay: 0.08 }); // 'z'
+  noise(t + 0.62, { type: 'highpass', freq: 3000, gain: 0.08, attack: 0.002, decay: 0.03 }); // 't'
+}
+
+// Scattered applause.
+export function applause(dur = 2.5) {
+  if (!ready()) return;
+  claps(ctx.currentTime, dur, 60, 0.1);
+}

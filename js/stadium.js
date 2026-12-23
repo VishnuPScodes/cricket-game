@@ -159,12 +159,14 @@ export function buildStadium(scene, renderer) {
   sky.position.set(C.x, 0, C.z);
   scene.add(sky);
   const puff = puffTexture(renderer);
+  const clouds = [];
   for (let i = 0; i < 16; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, fog: false, depthWrite: false, opacity: 0.75 }));
     const a = Math.random() * Math.PI * 2, r = 260 + Math.random() * 120;
     s.position.set(C.x + Math.cos(a) * r, 70 + Math.random() * 90, C.z + Math.sin(a) * r);
     s.scale.set(120 + Math.random() * 90, 50 + Math.random() * 30, 1);
     scene.add(s);
+    clouds.push(s);
   }
 
   // ---- ground ----
@@ -289,6 +291,7 @@ export function buildStadium(scene, renderer) {
   // floodlight towers
   const towerMat = mat(0x8c939a, { metalness: 0.5, roughness: 0.5 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6d8, emissiveIntensity: 1.2 });
+  const lampHeads = [];
   for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
     const r = 122;
     const x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r;
@@ -305,7 +308,8 @@ export function buildStadium(scene, renderer) {
     headG.position.set(x, 60, z);
     headG.lookAt(C.x, 0, C.z);
     scene.add(pole, headG);
+    lampHeads.push(headG.position.clone());
   }
 
-  return { crowd };
+  return { crowd, sky, clouds, lampMat, lampHeads, pitch };
 }

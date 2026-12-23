@@ -145,3 +145,40 @@ kbd {
   .shotpad { right: 12px; bottom: 16px; }
   #msg span { font-size: 60px !important; }
 }
+
+/* ---------- v2 live info: bowler + speed gun, small tags, batters ---------- */
+.infobar {
+  position: absolute; top: 20px; right: 24px; display: flex; align-items: stretch; height: 50px;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45));
+}
+.infobar > div { display: flex; align-items: center; }
+.ib-bowler {
+  flex-direction: column; justify-content: center; align-items: flex-start !important; padding: 0 22px 0 18px;
+  background: rgba(8, 16, 40, 0.85); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+.ib-bowler span { font-size: 11px; letter-spacing: 2px; color: #8ea6dd; }
+.ib-bowler b { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
+.ib-speed {
+  margin-left: -12px; padding: 0 20px 0 24px; gap: 6px; background: linear-gradient(180deg, #ffe45c, #ffb800); color: var(--navy);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+.ib-speed b { font-size: 32px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
+.ib-speed span { font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+.ib-speed.flash { animation: speedPop 0.5s ease-out; }
+.infotags { position: absolute; top: 80px; right: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.tag {
+  padding: 3px 12px; font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #cfdcff;
+  background: rgba(8, 16, 40, 0.75); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.tag.free { font-size: 20px; font-weight: 900; font-style: italic; color: var(--navy); background: linear-gradient(180deg, #ffe45c, #ff9f00); animation: pulse 1s ease-in-out infinite alternate; }
+.batters {
+  position: absolute; left: 24px; bottom: 96px; display: flex; flex-direction: column; gap: 2px; font-size: 17px; font-weight: 600;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+}
+.batters div { display: flex; gap: 14px; justify-content: space-between; min-width: 230px; padding: 2px 12px; background: rgba(8, 16, 40, 0.78); }
+.batters div.on b::after { content: ' *'; color: var(--gold); }
+.batters div i { font-style: normal; color: #8ea6dd; font-size: 14px; }
+.batters .pship { background: rgba(24, 70, 184, 0.85); font-size: 14px; letter-spacing: 1px; }
+@keyframes speedPop { from { transform: scale(1.25); } to { transform: none; } }
+@keyframes pulse { from { opacity: 0.75; } to { opacity: 1; } }
+@media (max-width: 760px) { .infobar { top: 10px; right: 10px; transform: scale(0.85); transform-origin: top right; } .batters { bottom: 150px; left: 12px; } }

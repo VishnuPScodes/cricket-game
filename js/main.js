@@ -1,17 +1,21 @@
-// Entry: renderer, fixed-step loop, input, camera, syncing meshes to simulation.
+// Entry: renderer, fixed-step loop, input, camera, syncing meshes to simulation, and the v2
+// presentation layer (events -> HUD, captions, sound, umpire signals, ball tracking, over stats).
 import * as THREE from 'three';
-import { Game, DT, GROUND_CENTER } from './game.js';
-import { buildScene } from './scene.js';
-import { Animator } from './anim.js';
-import { initMenu, updateHUD } from './ui.js';
+import { Game, DT } from './game.js';
+import { buildScene, setTimeOfDay, setBallAge } from './scene.js';
+import { Animator, Presenter } from './anim.js';
+import { initMenu, updateHUD, updateHUDExtras } from './ui.js';
 import { loadAvatarModel } from './avatar.js';
+import { CameraRig } from './camera.js';
 import * as sound from './sound.js';
+import * as bc from './broadcast.js';
+import { commentaryFor, resetCommentary } from './commentary.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // PCF honours light.shadow.radius: soft edges
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 document.body.prepend(renderer.domElement);
@@ -20,10 +24,20 @@ await loadAvatarModel('assets/models/player.glb');
 const S = buildScene(renderer);
 const game = new Game();
 const anim = new Animator(S);
+const presenter = new Presenter(S, anim);
+const rig = new CameraRig(S.camera);
+bc.initBroadcast();
 window.game = game; // handy for debugging in the console
 window.S = S;
 
-initMenu((opts) => { sound.initSound(); game.start(opts); });
+initMenu((opts) => {
+  sound.initSound();
+  sound.crowdStart();
+  sound.setCrowdLevel(opts.timeOfDay === 'night' ? 0.65 : 0.5);
+  setTimeOfDay(S, opts.timeOfDay);
+  resetMatch();
+  game.start(opts);
+});
 addEventListener('pointerdown', () => sound.initSound());
 
 addEventListener('resize', () => {
@@ -31,6 +45,7 @@ addEventListener('resize', () => {
   S.camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
 
 // Arrows hit the ball: ← leg side, ↑ straight, → off side, ↓ block. On their own they keep it on
 // the ground; with Space (tapped beforehand, or held) the arrow plays a lofted power hit.
@@ -47,44 +62,240 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (e.code === 'Space') game.powerHeld = false; });
 addEventListener('blur', () => { game.powerHeld = false; });
 
-// ---- camera: behind the batsman at the crease; follows the ball after a hit ----
-// lower and closer than a broadcast view, so the ball's flight is seen against the dark sight screen
-const CAM_POS = new THREE.Vector3(1.0, 1.95, 4.4);
-const CAM_LOOK = new THREE.Vector3(0.1, 0.95, -12);
-const camPos = new THREE.Vector3(40, 25, 20), camLook = new THREE.Vector3(0, 0, -10);
-const tmpPos = new THREE.Vector3(), tmpLook = new THREE.Vector3();
-let menuT = 0;
+// v2 keys, kept out of the gameplay keydown block: H help, Enter closes an overlay.
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyH') { bc.toggleHelp(); return; }
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && hold && game.state !== 'menu') { e.preventDefault(); skipHold(); }
+});
 
-function updateCamera(dt) {
-  const b = game.ball.p;
-  if (game.state === 'menu') {
-    menuT += dt * 0.06;
-    tmpPos.set(GROUND_CENTER.x + Math.sin(menuT) * 48, 16 + Math.sin(menuT * 1.7) * 3, GROUND_CENTER.z + Math.cos(menuT) * 48);
-    tmpLook.set(0, 1, GROUND_CENTER.z);
-    camPos.lerp(tmpPos, 1 - Math.exp(-2 * dt));
-    camLook.lerp(tmpLook, 1 - Math.exp(-2 * dt));
-  } else {
-    const following = game.batHit && (game.state === 'play' || game.state === 'result' || game.state === 'end');
-    if (following) {
-      const dist = Math.hypot(b.x, b.z + 1.5);
-      tmpLook.set(b.x, Math.max(0, b.y), b.z);
-      tmpPos.set(CAM_POS.x + b.x * 0.06, CAM_POS.y + Math.min(10, dist * 0.15), CAM_POS.z + Math.min(6, dist * 0.06));
-    } else {
-      tmpLook.copy(CAM_LOOK);
-      tmpPos.copy(CAM_POS);
-    }
-    const kPos = 1 - Math.exp(-(following ? 1.5 : 3) * dt);
-    const kLook = 1 - Math.exp(-(following ? 3 : 4) * dt);
-    camPos.lerp(tmpPos, kPos);
-    camLook.lerp(tmpLook, kLook);
+// ---------------- holds: overlays that pause play (ball tracking, review, over stats) ----------------
+// While a hold runs, game.step() is not called; the world keeps animating with the game frozen.
+const holds = [];
+let hold = null;
+function enqueue(h) { holds.push({ wait: 0, ...h }); }
+function skipHold() { if (hold) { hold.end?.(); hold = null; } }
+function runHolds(dt) {
+  if (!hold && holds.length) {
+    holds[0].wait -= dt;
+    if (holds[0].wait <= 0) { hold = holds.shift(); hold.t = 0; hold.start?.(); }
   }
-  const o = window.camOverride; // debug: { pos: [x,y,z], look: [x,y,z] }
-  if (o) { S.camera.position.set(...o.pos); S.camera.lookAt(...o.look); return; }
-  S.camera.position.copy(camPos);
-  S.camera.lookAt(camLook);
+  if (hold) {
+    hold.t += dt;
+    if (hold.update?.(dt) === false || hold.t >= hold.dur) { hold.end?.(); hold = null; }
+  }
 }
 
-// ---- mesh sync ----
+const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
+function trackingHold(tr, out) {
+  return {
+    kind: 'drs', wait: 0.9, dur: 5.6,
+    start() { S.tracking.show(tr); bc.letterbox(true); bc.showDRS(tr, out); },
+    update(dt) { S.tracking.update(dt); },
+    end() { S.tracking.hide(); bc.letterbox(false); bc.hideDRS(); },
+    // high behind the bowler's arm, then easing down the pitch towards the stumps
+    cam() {
+      const k = Math.min(1, (this.t || 0) / 4.5), s = k * k * (3 - 2 * k);
+      _cp.set(THREE.MathUtils.lerp(0.6, 1.9, s), THREE.MathUtils.lerp(4.2, 1.5, s), THREE.MathUtils.lerp(-26, -7.5, s));
+      _cl.set(0, THREE.MathUtils.lerp(0.2, 0.35, s), THREE.MathUtils.lerp(-6, 0, s));
+      return { pos: _cp, look: _cl, fov: THREE.MathUtils.lerp(34, 40, s), k: 4 };
+    },
+  };
+}
+
+// ---------------- events ----------------
+// Gameplay calls game.emit(); we drain once per frame. For event types no gameplay code has emitted
+// yet, equivalents are synthesised from state changes, so the presentation works on its own.
+const seen = new Set();
+const live = { speed: 0, speedN: 0 };
+let ball = {};        // per-ball flags so boundary/result/decision don't double up
+let lastDecision = null;
+let fb = { state: 'menu', balls: 0, overRuns: 0, timing: null };
+const localWagon = [];
+
+function resetMatch() {
+  holds.length = 0; skipHold();
+  bc.hideOverStats(); bc.hideReview(); bc.hideDRS(); S.tracking.hide(); bc.letterbox(false);
+  S.wear.clear(); resetCommentary(); presenter.trigger('reset');
+  live.speed = 0; live.speedN = 0; localWagon.length = 0;
+  fb = { state: 'menu', balls: 0, overRuns: 0, timing: null };
+  ball = {};
+}
+
+// the batsman's timing error, measured when the swing starts (fallback for 'timing' events)
+if (typeof game.swing === 'function') {
+  const swing0 = game.swing;
+  game.swing = function (...a) {
+    if (this.state === 'play' && !this.batHit && !this.bat?.started && this.flightTime != null && this.bat?.timeToContact) {
+      fb.timing = (this.t - (this.flightTime - this.bat.timeToContact())) * 1000;
+    }
+    return swing0.apply(this, a);
+  };
+}
+
+function synthEvents() {
+  const g = game, out = [], add = (type, d = {}) => { if (!seen.has(type)) out.push({ type, synthetic: true, ...d }); };
+  if (fb.state === 'runup' && g.state === 'play' && g.del) {
+    const v = g.del.v0 || { x: 0, y: 0, z: 0 };
+    add('delivery', { speedKmh: g.del.speedKmh ?? Math.hypot(v.x, v.y, v.z) * 3.6, kind: g.del.spinner ? 'spin' : 'pace' });
+  }
+  if (fb.timing != null) {
+    const ms = fb.timing; fb.timing = null;
+    add('timing', { ms, verdict: Math.abs(ms) < 10 ? 'perfect' : ms < 0 ? 'early' : 'late' });
+  }
+  const done = (s) => s === 'result' || s === 'end';
+  if (done(g.state) && !done(fb.state)) {
+    const m = g.message || '';
+    if (/\bSIX\b/.test(m)) add('boundary', { runs: 6 });
+    else if (/\bFOUR\b/.test(m)) add('boundary', { runs: 4 });
+    if (/WIDE/.test(m)) add('extra', { kind: 'wide', runs: 1 });
+    if (/NO BALL/.test(m)) add('extra', { kind: 'noball', runs: 1 });
+    add('result', { msg: m, wicket: /BOWLED|CAUGHT|LBW|RUN OUT|STUMPED/.test(m) && !/NOT OUT/.test(m) });
+  }
+  if (g.balls !== fb.balls) {
+    if (g.balls > 0 && g.balls % 6 === 0) add('overEnd', { over: g.balls / 6, runs: g.runs - fb.overRuns });
+    if (g.balls % 6 === 0) fb.overRuns = g.runs;
+    fb.balls = g.balls;
+  }
+  fb.state = g.state;
+  return out;
+}
+
+const stats = () => {
+  const s = game.stats || {};
+  return { wagon: s.wagon?.length ? s.wagon : localWagon, pitchMap: s.pitchMap || [], speeds: s.speeds || [] };
+};
+const say = (ev, kind) => { const t = commentaryFor(ev, game); if (t) bc.caption(t, kind); };
+
+function handle(e) {
+  const g = game;
+  switch (e.type) {
+    case 'delivery': {
+      ball = { wagonLen: g.stats?.wagon?.length ?? 0 };
+      lastDecision = null;
+      if (Number.isFinite(e.speedKmh)) { live.speed = e.speedKmh; live.speedN++; }
+      // the bowler's footmarks at the crease
+      const lane = [[0.42, -19.02, 0.13, 0.3], [0.36, -19.62, 0.12, 0.3]];
+      for (const [x, z, w, l] of lane) {
+        const p = presenter.bowlerWorld({ x: x + (Math.random() - 0.5) * 0.08, y: 0, z: z + (Math.random() - 0.5) * 0.12 }, _cp);
+        S.wear.add(p.x, p.z, w, l, (Math.random() - 0.5) * 0.4);
+      }
+      break;
+    }
+    case 'timing':
+      bc.timingFlash(e.verdict, e.ms);
+      say(e);
+      break;
+    case 'edge':
+      if (!ball.groan) { ball.groan = true; sound.groan(); }
+      say(e);
+      break;
+    case 'appeal':
+      sound.appeal();
+      presenter.trigger('appeal', { kind: e.kind });
+      break;
+    case 'decision':
+      lastDecision = e;
+      if (e.out) { presenter.trigger('signal', { sig: 'out' }); presenter.trigger('wicket', { how: e.how }); }
+      if (e.tracking) enqueue(trackingHold(e.tracking, !!e.out));
+      ball.decisionSaid = true;
+      say(e, e.out ? 'wicket' : 'info');
+      break;
+    case 'review': {
+      const upheld = e.upheld;
+      enqueue({
+        kind: 'review', wait: 0.4, dur: 3.2,
+        start() { bc.showReview('DRS REVIEW', 'pending'); sound.crowdSwell(0.6, 3); },
+        update() {
+          if (this.t > 1.6 && !this.shown) {
+            this.shown = true;
+            const out = lastDecision?.out;
+            const text = out == null ? (upheld ? 'DECISION UPHELD' : 'DECISION OVERTURNED') : out ? 'OUT' : 'NOT OUT';
+            bc.showReview(text, out == null ? (upheld ? 'upheld' : 'overturned') : out ? 'out' : 'notout');
+            if (out) sound.cheer(0.8); else sound.groan();
+          }
+        },
+        end() { bc.hideReview(); },
+      });
+      say(e);
+      break;
+    }
+    case 'dropped':
+      sound.groan();
+      say(e);
+      break;
+    case 'runout':
+      say(e, 'wicket');
+      break;
+    case 'boundary':
+      presenter.trigger('signal', { sig: e.runs >= 6 ? 'six' : 'four' });
+      if (!ball.cheer) { ball.cheer = true; sound.cheer(e.runs >= 6 ? 1 : 0.6); }
+      break;
+    case 'extra': {
+      const sig = { wide: 'wide', noball: 'noball', bye: 'bye', legbye: 'legbye' }[e.kind];
+      if (sig) presenter.trigger('signal', { sig });
+      say(e, 'info');
+      ball.extraSaid = true;
+      break;
+    }
+    case 'freeHit':
+      bc.banner('FREE HIT', 'freehit');
+      say(e);
+      break;
+    case 'overEnd':
+      if (g.state === 'end') break;
+      enqueue({
+        kind: 'stats', wait: 1.3, dur: 4,
+        start() { bc.showOverStats(g, { over: e.over, runs: e.runs, stats: stats() }); sound.applause(2); },
+        end() { bc.hideOverStats(); },
+      });
+      break;
+    case 'result': {
+      const m = e.msg || g.message || '';
+      const wicket = e.wicket ?? (/BOWLED|CAUGHT|LBW|RUN OUT|STUMPED/.test(m) && !/NOT OUT/.test(m));
+      // crowd
+      if (wicket) sound.cheer(1);
+      else if (/\bSIX\b/.test(m) && !ball.cheer) sound.cheer(1);
+      else if (/\bFOUR\b/.test(m) && !ball.cheer) sound.cheer(0.6);
+      else if (/BEATEN/.test(m) && !ball.groan) sound.groan();
+      ball.cheer = true;
+      // commentary: one caption per ball
+      if (!ball.decisionSaid) {
+        if (/^NO RUN$/.test(m) && !g.played && !g.batHit) say({ type: 'leave' });
+        else say({ type: 'result', ...e, msg: m }, wicket ? 'wicket' : /SIX/.test(m) ? 'six' : /FOUR/.test(m) ? 'four' : 'info');
+      }
+      // wagon wheel fallback when no gameplay code fills it
+      const runs = e.runs ?? 0;
+      if (g.batHit && runs > 0 && (g.stats?.wagon?.length ?? 0) === (ball.wagonLen ?? 0)) localWagon.push({ x: g.ball.p.x, z: g.ball.p.z, runs });
+      // the batsman's footmarks
+      if (g.state !== 'menu' && g.body) {
+        const b = g.body;
+        S.wear.add(b.x + 0.25 + (Math.random() - 0.5) * 0.12, b.z - 0.55 + (Math.random() - 0.5) * 0.15, 0.13, 0.28, 1.2 + (Math.random() - 0.5) * 0.5);
+        S.wear.add(b.x + 0.06 + (Math.random() - 0.5) * 0.06, b.z + 0.25, 0.12, 0.27, 1.5);
+      }
+      setBallAge(S, Number.isFinite(g.ballAge) ? g.ballAge * 6 : g.balls);
+      break;
+    }
+  }
+}
+
+function processEvents() {
+  const real = typeof game.drainEvents === 'function' ? game.drainEvents() : [];
+  for (const e of real) seen.add(e.type);
+  for (const e of [...real, ...synthEvents()]) {
+    try { handle(e); } catch (err) { console.warn('event handler failed', e.type, err); }
+  }
+}
+
+// dev harness: fakeEvent('decision', { out: true, tracking: {...} }) etc.
+window.fakeEvent = (type, data = {}) => handle({ type, ...data });
+window.fakeTracking = (out = true) => handle({
+  type: 'decision', out, how: 'LBW', reason: 'test',
+  tracking: { pitch: { x: 0.05, z: -5.4 }, impact: { x: 0.02, y: 0.38, z: -1.45 }, hitting: out, inLine: true, pitchedInLine: true,
+    path: [{ x: 0.42, y: 2.07, z: -18.85 }, { x: 0.25, y: 1.1, z: -12 }, { x: 0.05, y: 0.036, z: -5.4 }, { x: 0.03, y: 0.3, z: -3 }, { x: 0.02, y: 0.38, z: -1.45 }, { x: 0.01, y: 0.42, z: -0.6 }, { x: 0.0, y: 0.45, z: 0 }] },
+});
+
+// ---------------- mesh sync ----------------
 const spinAxis = new THREE.Vector3(), spinQ = new THREE.Quaternion();
 const history = [];
 let brokenT = 0;
@@ -110,20 +321,24 @@ function playSounds() {
 let lastBounces = 0, markT = 9;
 
 function sync(dt) {
+  presenter.preUpdate();
   anim.update(game, dt); // also places the bat (stance/backlift, then the exact physics pose)
+  presenter.update(game, dt); // umpire signals, celebrations, runners, fielder actions
   playSounds();
   for (const c of S.people) c.avatar.drive();
+  presenter.postDrive(game); // left-arm mirror / run-up lane
 
   // ball: in the bowler's hand during the run-up, otherwise the simulated position
   const bp = game.ball.p;
-  if (game.state === 'runup') S.ball.position.copy(S.bowler.gripW.R);
+  if (game.state === 'runup') presenter.bowlerWorld(S.bowler.gripW.R, S.ball.position);
   else if (S.heldBall) S.ball.position.copy(S.heldBall); // caught or fielded: in the fielder's hands
   else S.ball.position.set(bp.x, bp.y, bp.z);
   S.ball.visible = game.state !== 'menu';
-  // pitch marker: where the delivery bounced, fading out
+  // pitch marker: where the delivery bounced, fading out; it also leaves a scuff on the pitch
   const bn = game.ball.bounces;
   if (game.state === 'play' && !game.batHit && bn === 1 && lastBounces === 0) {
     S.pitchMark.position.set(bp.x, 0.013, bp.z); markT = 0;
+    if (Math.abs(bp.x) < 1.5 && bp.z > -20 && bp.z < 0) S.wear.add(bp.x, bp.z, 0.08, 0.17, (Math.random() - 0.5) * 0.3);
   }
   lastBounces = game.state === 'runup' ? 0 : bn;
   markT += dt;
@@ -145,7 +360,7 @@ function sync(dt) {
   const v = game.ball.v, speed = Math.hypot(v.x, v.y, v.z);
   history.unshift(S.ball.position.clone());
   if (history.length > S.trail.length * 2) history.length = S.trail.length * 2;
-  const trailOn = (game.state === 'play' || game.state === 'result') && speed > 12;
+  const trailOn = (game.state === 'play' || game.state === 'result') && speed > 12 && !hold;
   S.trail.forEach((m, i) => {
     const p = history[i + 1];
     m.visible = trailOn && !!p;
@@ -174,13 +389,18 @@ let acc = 0, last = performance.now();
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
-  if (game.state !== 'menu' && game.state !== 'end') {
+  const playing = game.state !== 'menu' && game.state !== 'end';
+  if (playing && !hold) {
     acc += dt;
     while (acc >= DT) { game.step(DT); acc -= DT; }
   }
+  processEvents();
+  if (game.state === 'menu') { holds.length = 0; skipHold(); }
+  runHolds(dt);
   sync(dt);
-  updateCamera(dt);
+  rig.update(dt, game, hold?.cam ? () => hold.cam() : null);
   updateHUD(game);
+  updateHUDExtras(game, live);
   renderer.render(S.scene, S.camera);
   requestAnimationFrame(frame);
 }
