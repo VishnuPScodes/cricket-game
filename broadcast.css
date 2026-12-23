@@ -80,20 +80,6 @@
 .bc-letterbox { position: fixed; left: 0; right: 0; height: 0; z-index: 6; background: #000; pointer-events: none; transition: height 0.35s ease; }
 .bc-letterbox.top { top: 0; } .bc-letterbox.bottom { bottom: 0; }
 .bc-letterbox.on { height: 6vh; }
-/* ---------- commentary caption ---------- */
-.bc-caption {
-  position: fixed; left: 24px; bottom: 110px; z-index: 6; max-width: 560px; display: flex; align-items: stretch; pointer-events: none;
-  opacity: 0; transform: translateX(-30px); transition: opacity 0.3s, transform 0.35s cubic-bezier(.2, .9, .3, 1.1);
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45));
-}
-.bc-caption.show { opacity: 1; transform: none; }
-.bc-cap-tag {
-  padding: 6px 12px; font-size: 14px; font-weight: 800; letter-spacing: 2px; color: var(--navy, #0b1d4f); background: var(--gold, #ffd400);
-  display: flex; align-items: center;
-}
-.bc-caption span { padding: 6px 16px; font-size: 21px; font-weight: 600; color: var(--ink, #0a0f1f); background: rgba(255, 255, 255, 0.95); }
-.bc-caption.wicket .bc-cap-tag { background: #e2232f; color: #fff; }
-.bc-caption.boundary .bc-cap-tag, .bc-caption.six .bc-cap-tag, .bc-caption.four .bc-cap-tag { background: #2bd17e; color: #032; }
 
 /* ---------- timing flash ---------- */
 .bc-timing {

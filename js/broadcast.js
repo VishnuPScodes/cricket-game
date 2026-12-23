@@ -1,5 +1,5 @@
 // Broadcast graphics: between-over stats card (wagon wheel, pitch map, speed gun), ball-tracking
-// verdict boxes, review banner, letterbox, commentary caption, timing flash, help panel, cut dip.
+// verdict boxes, review banner, letterbox, timing flash, help panel, cut dip.
 // Plain DOM + 2D canvas; styles live in broadcast.css.
 const GC = { x: 0, z: -10.06 }, BR = 62, INNER = 27.4;
 let built = false;
@@ -47,9 +47,6 @@ export function initBroadcast() {
   // letterbox bars (ball-tracking view)
   el.lbTop = mk('div', 'bc-letterbox top');
   el.lbBot = mk('div', 'bc-letterbox bottom');
-  // caption
-  el.caption = mk('div', 'bc-caption', document.body, '<b class="bc-cap-tag">COMM</b><span></span>');
-  el.caption.id = 'bcCaption';
   // timing flash
   el.timing = mk('div', 'bc-timing');
   el.timing.id = 'bcTiming';
@@ -202,17 +199,6 @@ export function letterbox(on) {
   el.lbBot.classList.toggle('on', !!on);
 }
 
-// ---------------- commentary caption ----------------
-export function caption(text, kind = 'info') {
-  initBroadcast();
-  if (!text) return;
-  const c = el.caption;
-  c.querySelector('span').textContent = text;
-  c.className = 'bc-caption';
-  void c.offsetWidth;
-  c.className = `bc-caption show ${kind}`;
-  later('caption', 3500, () => c.classList.remove('show'));
-}
 
 // ---------------- timing flash ----------------
 export function timingFlash(verdict, ms) {

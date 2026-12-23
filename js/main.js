@@ -1,5 +1,5 @@
 // Entry: renderer, fixed-step loop, input, camera, syncing meshes to simulation, and the v2
-// presentation layer (events -> HUD, captions, sound, umpire signals, ball tracking, over stats).
+// presentation layer (events -> HUD, sound, umpire signals, ball tracking, over stats).
 import * as THREE from 'three';
 import { Game, DT } from './game.js';
 import { buildScene, setTimeOfDay, setBallAge } from './scene.js';
@@ -9,7 +9,6 @@ import { loadAvatarModel } from './avatar.js';
 import { CameraRig } from './camera.js';
 import * as sound from './sound.js';
 import * as bc from './broadcast.js';
-import { commentaryFor, resetCommentary } from './commentary.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -148,7 +147,7 @@ const localWagon = [];
 function resetMatch() {
   holds.length = 0; skipHold();
   bc.hideOverStats(); bc.hideReview(); bc.hideDRS(); S.tracking.hide(); bc.letterbox(false);
-  S.wear.clear(); resetCommentary(); presenter.trigger('reset');
+  S.wear.clear(); presenter.trigger('reset');
   live.speed = 0; live.speedN = 0; localWagon.length = 0;
   fb = { state: 'menu', balls: 0, overRuns: 0, timing: null };
   ball = {};
@@ -197,7 +196,6 @@ const stats = () => {
   const s = game.stats || {};
   return { wagon: s.wagon?.length ? s.wagon : localWagon, pitchMap: s.pitchMap || [], speeds: s.speeds || [] };
 };
-const say = (ev, kind) => { const t = commentaryFor(ev, game); if (t) bc.caption(t, kind); };
 
 function handle(e) {
   const g = game;
@@ -216,11 +214,9 @@ function handle(e) {
     }
     case 'timing':
       bc.timingFlash(e.verdict, e.ms);
-      say(e);
       break;
     case 'edge':
       if (!ball.groan) { ball.groan = true; sound.groan(); }
-      say(e);
       break;
     case 'appeal':
       sound.appeal();
@@ -230,8 +226,6 @@ function handle(e) {
       lastDecision = e;
       if (e.out) { presenter.trigger('signal', { sig: 'out' }); presenter.trigger('wicket', { how: e.how }); }
       if (e.tracking) enqueue(trackingHold(e.tracking, !!e.out));
-      ball.decisionSaid = true;
-      say(e, e.out ? 'wicket' : 'info');
       break;
     case 'review': {
       const upheld = e.upheld;
@@ -249,15 +243,12 @@ function handle(e) {
         },
         end() { bc.hideReview(); },
       });
-      say(e);
       break;
     }
     case 'dropped':
       sound.groan();
-      say(e);
       break;
     case 'runout':
-      say(e, 'wicket');
       break;
     case 'boundary':
       presenter.trigger('signal', { sig: e.runs >= 6 ? 'six' : 'four' });
@@ -266,13 +257,11 @@ function handle(e) {
     case 'extra': {
       const sig = { wide: 'wide', noball: 'noball', bye: 'bye', legbye: 'legbye' }[e.kind];
       if (sig) presenter.trigger('signal', { sig });
-      say(e, 'info');
       ball.extraSaid = true;
       break;
     }
     case 'freeHit':
       bc.banner('FREE HIT', 'freehit');
-      say(e);
       break;
     case 'overEnd':
       if (g.state === 'end') break;
@@ -291,11 +280,6 @@ function handle(e) {
       else if (/\bFOUR\b/.test(m) && !ball.cheer) sound.cheer(0.6);
       else if (/BEATEN/.test(m) && !ball.groan) sound.groan();
       ball.cheer = true;
-      // commentary: one caption per ball
-      if (!ball.decisionSaid) {
-        if (/^NO RUN$/.test(m) && !g.played && !g.batHit) say({ type: 'leave' });
-        else say({ type: 'result', ...e, msg: m }, wicket ? 'wicket' : /SIX/.test(m) ? 'six' : /FOUR/.test(m) ? 'four' : 'info');
-      }
       // wagon wheel fallback when no gameplay code fills it
       const runs = e.runs ?? 0;
       if (g.batHit && runs > 0 && (g.stats?.wagon?.length ?? 0) === (ball.wagonLen ?? 0)) localWagon.push({ x: g.ball.p.x, z: g.ball.p.z, runs });
