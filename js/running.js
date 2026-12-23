@@ -141,9 +141,9 @@ export class Live {
     this.people = [...g.fielders, this.bowlerF];
     for (const f of this.people) {
       f.tried = false; f.triedDive = false; f.busyUntil = 0; f.prevNear = Infinity; f.goal = null;
-      f.action = 'idle'; f.actionUntil = 0; f.throwTarget = null; f.role = null;
+      f.action = 'idle'; f.actionUntil = 0; f.throwTarget = null; f.role = null; f.v = 0;
     }
-    this.bowlerF.busyUntil = kind === 'hit' ? 0.3 : 0;
+    this.bowlerF.busyUntil = kind === 'hit' ? 0.65 : 0;   // still in his follow-through
     const bat = g.rules?.batters, si = g.onStrike ?? 0, ni = g.offStrike ?? 1;
     const vm = (i) => bat?.[i]?.speed ?? 7;
     this.striker = new Runner('striker', si, 'striker', -0.9, vm(si));
@@ -166,10 +166,10 @@ export class Live {
   // ---- calling: 'yes' starts a run, or asks for another one; 'no' cancels / sends back ----
   call(c) {
     if (!this.active || this.result) return false;
-    const inProg = this.completed + (this.anyRunning ? 1 : 0);
+    const busy = this.anyRunning || this.called > this.completed;   // a run is on (or already called)
+    const inProg = this.completed + (busy ? 1 : 0);
     if (c === 'yes') {
-      this.called = Math.max(this.called, inProg + 1);
-      if (!this.anyRunning) this.called = this.completed + 1;
+      this.called = busy ? Math.max(this.called, inProg + 1) : this.completed + 1;
       this.g.emit('run', { n: this.called, call: 'yes' });
     } else {
       if (this.called > inProg) this.called = inProg;   // not another one
@@ -208,8 +208,8 @@ export class Live {
         else if (!f.tried && ts > 0.12 && b.p.y < 2.1 && near < f.reach + 1.6 && near > f.reach + 0.3 && near > f.prevNear) { if (this.tryCatch(f, near, true, ts)) return; }
       } else {
         const sp = Math.hypot(b.v.x, b.v.z);
-        if (b.p.y < 1.0 && near < f.reach) { if (this.pickUp(f, sp, ts)) return; }
-        else if (!f.triedDive && sp > 5 && b.p.y < 0.9 && near < f.reach + 1.4 && near > f.reach && near > f.prevNear) { if (this.diveStop(f, near, sp, ts)) return; }
+        if (b.p.y < 1.0 && near < f.reach * 0.8) { if (this.pickUp(f, sp, ts)) return; }
+        else if (!f.triedDive && sp > 5 && b.p.y < 0.9 && near < f.reach + 1.4 && near > f.reach * 0.8 && near > f.prevNear) { if (this.diveStop(f, near, sp, ts)) return; }
       }
       f.prevNear = near;
       if (this.result) return;
@@ -319,6 +319,8 @@ export class Live {
     if (!f.bowler) g.take(f, 'field');
     else { b.v.x = b.v.y = b.v.z = 0; b.stopped = true; }
     this.phase = 'held'; this.holder = f; this.readyAt = ts + delay;
+    if (f !== this.bowlerF) this.bowlerF.goal = { x: 0.3, z: STUMP_Z.bowler - 0.8 };
+    if (f !== g.fielders[0]) g.fielders[0].goal = { x: 0.1, z: 0.8 };
     f.action = action; f.actionUntil = this.readyAt; f.goal = null;
     b.p = { x: f.x, y: 1.0, z: f.z };
   }
@@ -559,7 +561,7 @@ export class Live {
     if (this.pathDirty || !this.path) { this.path = F.predictPath(g.ball, ts); this.pathDirty = false; }
     const cands = [];
     for (const f of this.people) {
-      if (f.busyUntil > ts + 0.4) continue;
+      if (f.busyUntil > ts + 1.5) continue;
       const react = Math.max(0, REACT - ts) + Math.max(0, f.busyUntil - ts);
       const ic = F.intercept(f, this.path, ts, react, this.bounced);
       if (ic) cands.push({ f, ic });
@@ -583,7 +585,8 @@ export class Live {
     // keeper and bowler go to their stumps to take the return
     const k = g.fielders[0];
     if (!k.role) k.goal = { x: 0.1, z: 0.8 };
-    if (!this.bowlerF.role) this.bowlerF.goal = { x: 0.3, z: STUMP_Z.bowler - 0.8 };
+    // (the bowler stays where he is while the ball is loose: he would only get in its way)
+    if (!this.bowlerF.role) this.bowlerF.goal = null;
     for (const f of this.people) if (!f.role && f !== k && f !== this.bowlerF) f.goal = null;
   }
 
@@ -592,10 +595,11 @@ export class Live {
     for (const f of this.people) {
       if (f.actionUntil && ts > f.actionUntil) { f.action = 'idle'; f.actionUntil = 0; f.throwTarget = null; }
       const busy = f.actionUntil && f.action !== 'run';
-      if (f === this.holder || reacting || f.busyUntil > ts || busy || !f.goal) { if (f.action === 'run') f.action = 'idle'; continue; }
+      if (f === this.holder || reacting || f.busyUntil > ts || busy || !f.goal) { f.v = 0; if (f.action === 'run') f.action = 'idle'; continue; }
       const dx = f.goal.x - f.x, dz = f.goal.z - f.z, d = Math.hypot(dx, dz);
-      if (d < 0.05) { if (f.action === 'run') f.action = 'idle'; continue; }
-      const m = Math.min(d, f.speed * dt);
+      if (d < 0.05) { f.v = 0; if (f.action === 'run') f.action = 'idle'; continue; }
+      f.v = Math.min(f.speed, (f.v || 0) + F.RUN_ACC * dt);
+      const m = Math.min(d, f.v * dt);
       f.x += (dx / d) * m; f.z += (dz / d) * m;
       f.action = 'run';
     }
@@ -605,13 +609,16 @@ export class Live {
   autoCall(ts) {
     if (ts < Math.max(0.15, this.strikerReady - 0.15) || ts < this.autoNext) return;
     this.autoNext = ts + 0.05;
+    // a straight hit: wait to see whether the bowler stops it
+    const b = this.g.ball, bw = this.bowlerF;
+    if (this.phase === 'free' && !this.called && b.v.z < 0 && b.p.z > bw.z - 1 && Math.abs(b.p.x - bw.x) < 2.5 + (bw.z - b.p.z) * -0.15 && ts < 1.2) return;
     const inProg = this.completed + (this.anyRunning ? 1 : 0);
     if (this.called > inProg) return;                  // already committed to another
     if (this.anyRunning) {
       // nearly at the crease: decide on another one
       if (this.runners.some((r) => r.state === 'start' || (r.state === 'run' && Math.abs(groundZ(r.target) - r.z) > 3.5))) return;
       if (this.estimateMargin(true) > 0.4) this.call('yes');
-    } else if (this.phase !== 'atEnd' && this.estimateMargin(false) > (this.completed ? 0.4 : 0.25)) this.call('yes');
+    } else if (this.phase !== 'atEnd' && this.estimateMargin(false) > (this.completed ? 0.45 : 0.4)) this.call('yes');
   }
 
   // Safety margin (s) of one more run: the earliest the ball can break the wicket a batter is
@@ -631,7 +638,8 @@ export class Live {
     if (this.phase === 'free') {
       const best = this.best;
       if (!best) return 99;
-      return this.ballTime(best.f, best.ic.x, best.ic.z, best.ic.t + (best.ic.catch ? 0.3 : 0.45), end) - ts;
+      const sp = this.path?.[best.ic.k]?.speed ?? 10;
+      return this.ballTime(best.f, best.ic.x, best.ic.z, best.ic.t + (best.ic.catch ? 0.3 : 0.3 + Math.min(0.25, sp * 0.012)), end) - ts;
     }
     if (this.phase === 'held') return this.ballTime(this.holder, this.holder.x, this.holder.z, this.readyAt, end) - ts;
     if (this.phase === 'thrown') {

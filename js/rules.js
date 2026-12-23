@@ -12,7 +12,7 @@ export const FORMATS = {
   Test: { overs: Infinity, phases: [], reviews: 3, target: Infinity },
   Custom: { overs: null, phases: null, reviews: 2, target: null },
 };
-const UMPIRES_CALL = 0.02;   // tracking margin (m) inside which the on-field call stands
+const UMPIRES_CALL = 0.036;  // tracking margin (m, < BALL_R: under half the ball hitting) where the on-field call stands
 
 // The on-field umpire: right most of the time, wrong more often on marginal calls.
 export class Umpire {
@@ -46,9 +46,11 @@ export class Rules {
     this.umpire = new Umpire();
     this.reviewsLeft = this.F.reviews;
     this.fieldingReviews = this.F.reviews;
-    this.batters = NAMES.map((name) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: false, how: null, speed: 6.5 + Math.random() }));
+    this.batters = NAMES.map((name, i) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: false, how: null, speed: 6.5 + ((i * 7) % 11) / 10 }));
     g.batters = this.batters;
     g.onStrike = 0; g.offStrike = 1; this.nextIn = 2;
+    g.partnership = { runs: 0, balls: 0 };
+    this.syncBatters();
     this.freeHitNext = false; g.freeHit = false;
     this.overRuns = 0; this.overPlanned = -1; this.planSpin = null; this.lastWktBall = -99;
     this.pending = null; this.lastOut = null;
@@ -108,13 +110,13 @@ export class Rules {
 
   // ---- the umpire: generic hook for any appeal ----
   // { kind: 'lbw'|'caught'|..., trueOut, margin, tracking } -> the decision after any fielding review
-  judge({ kind, trueOut, margin = 0.05, tracking = null }) {
+  judge({ kind, trueOut, margin = 0.05, tracking = null, reason }) {
     const g = this.g;
     g.emit('appeal', { kind });
     const onField = this.umpire.decide(trueOut, margin);
     const how = kind === 'lbw' ? 'LBW' : kind === 'caught' ? 'CAUGHT' : kind.toUpperCase();
-    const umpiresCall = kind === 'lbw' && Math.abs(margin) < UMPIRES_CALL;
-    const d = { kind, how, out: onField, onField, trueOut, margin, tracking, umpiresCall, reason: onField ? 'given out' : 'not out' };
+    const umpiresCall = kind === 'lbw' && trueOut && margin < UMPIRES_CALL;
+    const d = { kind, how, out: onField, onField, trueOut, margin, tracking, umpiresCall, reason: reason || (onField ? 'given out' : 'not out') };
     g.emit('decision', { out: d.out, how, reason: d.reason, tracking, onField: true });
     // the fielding side reviews a not-out they are fairly sure about
     if (!onField && trueOut && this.fieldingReviews > 0 && Math.random() < 0.65) {
@@ -153,6 +155,13 @@ export class Rules {
     return true;
   }
 
+  // presentation flags: batters[i].onStrike, game.striker (index)
+  syncBatters() {
+    const g = this.g;
+    this.batters.forEach((b, i) => { b.onStrike = i === g.onStrike; b.atCrease = i === g.onStrike || i === g.offStrike; });
+    g.striker = g.onStrike;
+  }
+
   undoWicket() {
     const g = this.g, o = this.lastOut;
     if (!o) return;
@@ -160,7 +169,9 @@ export class Rules {
     const b = this.batters[o.batter];
     b.out = false; b.how = null;
     g.onStrike = o.onStrike; g.offStrike = o.offStrike; this.nextIn = o.nextIn;
+    g.partnership = o.partnership;
     this.lastOut = null;
+    this.syncBatters();
   }
 
   // ---- after the delivery is unplayed and has gone past (Game.deadUnhit) ----
@@ -247,7 +258,7 @@ export class Rules {
     }
     if (wicket) {
       const outIdx = info.outBatter ?? g.onStrike;
-      this.lastOut = { batter: outIdx, onStrike: g.onStrike, offStrike: g.offStrike, nextIn: this.nextIn };
+      this.lastOut = { batter: outIdx, onStrike: g.onStrike, offStrike: g.offStrike, nextIn: this.nextIn, partnership: { ...g.partnership } };
       const ob = this.batters[outIdx];
       ob.out = true; ob.how = msg;
       this.lastWktBall = g.balls;
@@ -260,6 +271,10 @@ export class Rules {
       } else if (outIdx === g.onStrike) g.onStrike = incoming;
       else g.offStrike = incoming;
     }
+    if (g.partnership) {
+      g.partnership.runs += runs + extras; g.partnership.balls += legal ? 1 : 0;
+      if (wicket) g.partnership = { runs: 0, balls: 0 };
+    }
     // free hit: after a no-ball; it carries over a wide/no-ball bowled as the free hit
     if (del.noBall) { this.freeHitNext = true; g.emit('freeHit', {}); }
     else this.freeHitNext = g.freeHit && !legal;
@@ -270,6 +285,7 @@ export class Rules {
       this.overRuns = 0;
       [g.onStrike, g.offStrike] = [g.offStrike, g.onStrike];
     }
+    this.syncBatters();
     g.reviewOpen = !!(this.pending && this.pending.out && wicket && this.reviewsLeft > 0);
     if (!g.reviewOpen) this.pending = null;
   }

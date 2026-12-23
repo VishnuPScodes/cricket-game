@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800;1,900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="broadcast.css" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -22,6 +23,12 @@
         <span class="logo-top">CRICKET</span>
         <span class="logo-main">BLAST</span>
         <span class="logo-sub">Batting Chase</span>
+      </div>
+      <div class="opt-row">
+        <h3>Format</h3>
+        <div class="opts" data-key="format">
+          <button data-v="T20">T20</button><button data-v="ODI">ODI</button><button data-v="Custom" class="sel">Custom</button>
+        </div>
       </div>
       <div class="opt-row">
         <h3>Difficulty</h3>
@@ -41,11 +48,18 @@
           <button data-v="2" class="sel">2</button><button data-v="5">5</button><button data-v="10">10</button>
         </div>
       </div>
+      <div class="opt-row">
+        <h3>Light</h3>
+        <div class="opts" data-key="timeOfDay">
+          <button data-v="day" class="sel">Day</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button>
+        </div>
+      </div>
       <button id="start" class="cta">PLAY</button>
       <div class="keys">
-        <span><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd> Hit along the ground</span>
-        <span><kbd>Space</kbd>+ arrow: Power hit for six</span>
-        <span><kbd>↓</kbd> Block</span>
+        <span><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd> Shots, <kbd>↓</kbd> Block</span>
+        <span><kbd>Space</kbd>+ arrow: Loft it</span>
+        <span><kbd>L</kbd> Leave, <kbd>Shift</kbd>/<kbd>B</kbd> Footwork</span>
+        <span><kbd>H</kbd> Controls help</span>
       </div>
     </div>
   </div>
@@ -69,6 +83,17 @@
     </div>
 
     <div id="msg"><span></span></div>
+
+    <div class="infobar">
+      <div class="ib-bowler"><span>BOWLER</span><b id="bowlerName">-</b></div>
+      <div class="ib-speed"><b id="speed">-</b><span>KM/H</span></div>
+    </div>
+    <div class="infotags">
+      <div id="freeHit" class="tag free hidden">FREE HIT</div>
+      <div id="fieldPlan" class="tag hidden"></div>
+      <div id="reviews" class="tag hidden"></div>
+    </div>
+    <div id="batters" class="batters hidden"></div>
   </div>
 
   <div id="end" class="screen hidden">

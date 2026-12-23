@@ -36,18 +36,20 @@ export const POSITIONS = {
   gully: at(128, 16, { reach: 1.3, speed: 6, close: true }),
   shortLeg: at(-85, 5.5, { reach: 1.0, speed: 5.5, close: true }),
   sillyPoint: at(80, 5.5, { reach: 1.0, speed: 5.5, close: true }),
-  point: at(95, 24),
-  backPoint: at(112, 23),
-  cover: at(62, 25),
-  extraCover: at(42, 26),
-  midOff: at(14, 27),
-  midOn: at(-14, 27),
-  midWicket: at(-55, 25),
-  squareLeg: at(-95, 24),
-  shortFine: at(-150, 23),
-  shortThird: at(145, 24),
+  point: at(95, 26.5),
+  backPoint: at(112, 25),
+  cover: at(62, 27),
+  extraCover: at(42, 28),
+  midOff: at(14, 31),
+  midOn: at(-14, 31),
+  midWicket: at(-55, 27),
+  squareLeg: at(-95, 26),
+  shortFine: at(-150, 25),
+  shortThird: at(145, 25),
   longOff: deep(16),
   longOn: deep(-16),
+  straightOff: deep(7, 5),     // long-off / long-on squeezed straight: this batter goes down the ground
+  straightOn: deep(-9, 5),
   deepMidWicket: deep(-52),
   deepSquare: deep(-92),
   fineLeg: deep(-158),
@@ -61,9 +63,9 @@ export const POSITIONS = {
 export const PLANS = {
   attacking: { label: 'Attacking pace', names: ['slip1', 'slip2', 'gully', 'point', 'cover', 'midOff', 'midOn', 'shortLeg', 'fineLeg'] },
   powerplay: { label: 'Powerplay', names: ['slip1', 'point', 'cover', 'midOff', 'midOn', 'midWicket', 'squareLeg', 'thirdMan', 'fineLeg'] },
-  standard: { label: 'Standard', names: ['point', 'cover', 'midOff', 'midOn', 'midWicket', 'squareLeg', 'shortThird', 'longOn', 'deepCover'] },
+  standard: { label: 'Standard', names: ['point', 'cover', 'midOff', 'midWicket', 'squareLeg', 'shortThird', 'straightOn', 'deepExtra', 'deepMidWicket'] },
   spin: { label: 'Spin', spinKeeper: true, names: ['slip1', 'shortLeg', 'point', 'cover', 'midOff', 'midOn', 'deepMidWicket', 'longOn', 'deepSquare'] },
-  death: { label: 'Death (defensive)', names: ['point', 'cover', 'shortFine', 'midWicket', 'longOff', 'longOn', 'deepMidWicket', 'deepSquare', 'deepPoint'] },
+  death: { label: 'Death (defensive)', names: ['point', 'cover', 'shortFine', 'midWicket', 'straightOff', 'straightOn', 'deepExtra', 'deepMidWicket', 'deepPoint'] },
   allout: { label: 'All-out attack', names: ['slip1', 'slip2', 'slip3', 'gully', 'shortLeg', 'sillyPoint', 'cover', 'midOff', 'midOn'] },
 };
 POSITIONS.slip3 = at(150, 19.5, { reach: 1.3, speed: 5.5, close: true });
@@ -127,6 +129,15 @@ export function predictPath(ball, now, maxT = 9, dt = 0.01) {
   return out;
 }
 
+// Seconds for a fielder to run d metres from speed v0 (he needs a few strides to reach top speed).
+export const RUN_ACC = 4.5;
+export function runTime(d, vmax, v0 = 0) {
+  if (d <= 0) return 0;
+  const t1 = Math.max(0, (vmax - v0) / RUN_ACC), d1 = ((v0 + vmax) / 2) * t1;
+  if (d1 >= d) return (-v0 + Math.sqrt(v0 * v0 + 2 * RUN_ACC * d)) / RUN_ACC;
+  return t1 + (d - d1) / vmax;
+}
+
 // Earliest point on the path where fielder f can get his hands on the ball.
 // `airborneOk`: the ball has not bounced yet (so a catch is possible on the full).
 export function intercept(f, path, now, react, bouncedNow) {
@@ -139,13 +150,13 @@ export function intercept(f, path, now, react, bouncedNow) {
     if (!takeable) continue;
     const d = Math.max(0, Math.hypot(p.x - f.x, p.z - f.z) - r);
     if (Math.hypot(p.x - CENTER.x, p.z - CENTER.z) > BOUNDARY - 0.3) break;
-    if (react + d / f.speed <= p.t - now) return { t: p.t, x: p.x, z: p.z, k, catch: !bounced };
+    if (react + runTime(d, f.speed, f.v || 0) <= p.t - now) return { t: p.t, x: p.x, z: p.z, k, catch: !bounced };
   }
   // the ball stops inside the field: he can always get there eventually
   const e = path[path.length - 1];
   if (e && Math.hypot(e.x - CENTER.x, e.z - CENTER.z) < BOUNDARY - 0.3) {
     const d = Math.max(0, Math.hypot(e.x - f.x, e.z - f.z) - r);
-    return { t: Math.max(e.t, now + react + d / f.speed), x: e.x, z: e.z, k: path.length - 1, catch: false };
+    return { t: Math.max(e.t, now + react + runTime(d, f.speed, f.v || 0)), x: e.x, z: e.z, k: path.length - 1, catch: false };
   }
   return null;
 }

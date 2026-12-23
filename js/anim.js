@@ -170,7 +170,20 @@ export class Animator {
     const ch = this.S.batsman, bat = g.bat, pose = bat.cur, body = g.body, t = this.tmp;
     const s = clamp((bat.phi - PHI_BACK) / (PHI_END - PHI_BACK), 0, 1);
     const released = g.state !== 'runup' && g.state !== 'menu';
-    const k = released ? smooth((this.relT - 0.04) / 0.26) : 0; // front-foot stride
+    // Footwork comes from the game (g.batterFoot: the feet really move there, the pads follow
+    // them). Root-local coordinates: +x = towards the bowler, +z = off side.
+    const bf = g.batterFoot;
+    const toLocal = (f) => [body.z - f.z, f.x - body.x];
+    const [fLx, fLz] = bf ? toLocal(bf.front) : [lerp(0.22, 0.6, released ? smooth((this.relT - 0.04) / 0.26) : 0), 0.08];
+    const mode = bf?.mode || 'none';
+    const k = clamp((fLx - 0.22) / 0.5, 0, 1);              // how far the front foot has strided
+    const kb = mode === 'back' ? clamp((-0.97 - bf.back.z) / 0.5, 0, 1) : 0; // weight back
+    const fMove = bf ? Math.hypot(bf.frontT.x - bf.front.x, bf.frontT.z - bf.front.z) : 0;
+    const shotName = g.batterShot || '';
+    const sweep = shotName === 'sweep' ? smooth(k * 1.3) : 0;  // down on the back knee
+    // leave: bat lifted high over the shoulder, well out of the line
+    this.leaveK = g.leaving ? Math.min(1, (this.leaveK || 0) + dt / 0.18) : 0;
+    const lv = smooth(this.leaveK);
     const trig = g.state === 'runup' ? smooth((0.45 - this.toRelease(g)) / 0.3) : 1; // trigger movement
     // ---- visual bat pose ----
     // Before the swing the physics bat is not collidable, so we show a real stance (bat grounded
@@ -189,6 +202,12 @@ export class Animator {
     batBasis(vb.qB, t.a.set(0.18, 0.72, 0.67), t.b.set(0.85, -0.35, -0.15));
     vb.H.lerpVectors(vb.Hs, vb.Hb, lift);
     vb.q.slerpQuaternions(vb.qS, vb.qB, lift);
+    if (lv > 0) {
+      vb.Hf.set(bx + 0.05, 1.62, bz + 0.05);
+      batBasis(vb.qF, t.a.set(0.1, 0.75, 0.65), t.b.set(0.9, 0.2, 0.1));
+      vb.H.lerp(vb.Hf, lv);
+      vb.q.slerp(vb.qF, lv);
+    }
     const w = bat.started ? smooth((bat.phi - PHI_BACK) / (PHI_BLEND - PHI_BACK)) : 0;
     if (w > 0) {
       vb.m.makeBasis(t.a.set(pose.X.x, pose.X.y, pose.X.z), t.b.set(pose.Y.x, pose.Y.y, pose.Y.z), t.c.set(pose.Z.x, pose.Z.y, pose.Z.z));
@@ -203,7 +222,9 @@ export class Animator {
       const c = Math.cos(yaw), sn = Math.sin(yaw);
       const rot = (x, z) => [x * c + z * sn, -x * sn + z * c];
       const [hx0, hz0] = rot(0.12, -0.3);
-      vb.Hf.set(bx + hx0, 1.5 + 0.12 * g.shot, bz + hz0);
+      // cuts finish low and wide on the off side; pulls/hooks/sweeps round the body
+      const low = shotName.includes('cut') ? 0.4 : sweep > 0 ? 0.7 : 0;
+      vb.Hf.set(bx + hx0, 1.5 + 0.12 * g.shot - low, bz + hz0);
       const [ux, uz] = rot(-0.25, 0.85);
       batBasis(vb.qF, t.a.set(ux, 0.45 + 0.15 * g.shot, uz), t.b.set(0.2, -1, -0.3));
       vb.H.lerp(vb.Hf, wf);
@@ -216,21 +237,22 @@ export class Animator {
     const top = t.c.copy(H).addScaledVector(Y, -0.06);
     const bot = t.d.copy(H).addScaledVector(Y, -0.155);
     // Front-foot stride towards the line of the ball (root-local: +x = towards the bowler, +z = off side).
-    const strideX = clamp(bz - bat.Pt.z + 0.12, 0.42, 0.72);
-    const strideZ = clamp(bat.Pt.x - bx - 0.2, 0.06, 0.45);
     const ft = wf; // follow-through amount
     const p = {
       x: body.x, z: body.z, yaw: Math.PI / 2,
       // knees flexed in the stance; the front knee bends further into the stride
       // athletic stance: hips flexed and pushed back, chest over the knees, weight on the balls of the feet
-      hipY: 0.835 - 0.02 * trig - 0.1 * k + 0.03 * ft, hipX: 0.04 + 0.2 * k, hipZ: -0.03 + 0.05 * k,
+      hipY: 0.835 - 0.02 * trig - 0.1 * k + 0.03 * ft - 0.03 * kb - 0.32 * sweep,
+      hipX: 0.04 + 0.45 * (fLx - 0.22) - 0.12 * kb, hipZ: -0.03 + 0.05 * k + 0.4 * (fLz - 0.08) * k,
       hipYaw: 0.08 + 0.5 * s, hipRoll: -0.06 * k, hipPitch: 0.2 - 0.08 * k,
       twist: 0.06 + 0.3 * s,
       // trigger: back foot moves a little back and across
-      footR: [-0.25 + 0.03 * trig, 0.08 + 0.05 * ft, 0.06 + 0.04 * trig], footYawR: 0.05 + 0.5 * ft, footPitchR: -0.55 * ft,
-      footL: [lerp(0.22, strideX, k), 0.08 + 0.1 * Math.sin(Math.PI * k), lerp(0.08, strideZ, k)], footYawL: 0.35 + 0.15 * k,
+      // (the back foot is the root's anchor: it moves with the footwork, see g.body)
+      footR: [-0.25 + 0.03 * trig * (1 - kb), 0.08 + 0.05 * ft + 0.06 * sweep, 0.06 + 0.04 * trig * (1 - kb)],
+      footYawR: 0.05 + 0.5 * ft + 0.4 * kb, footPitchR: -0.55 * Math.max(ft, sweep * 1.2),
+      footL: [fLx, 0.08 + clamp(fMove * 0.5, 0, 0.1), fLz], footYawL: 0.35 + 0.15 * k - 0.3 * kb,
       // knees point over the toes (towards point), not splayed
-      kneeL: [0.45, 0, 1], kneeR: [-0.05, 0, 1],
+      kneeL: [0.45, 0, 1], kneeR: [-0.05 + 0.6 * sweep, -0.8 * sweep, 1],
       handL: top, handR: bot, gripQ: vb.q,
       // top-hand elbow points at the bowler and stays high through the shot; bottom elbow tucked in
       elbowL: [1, lerp(-0.4, 0.5, Math.max(lift, w)), 0.35], elbowR: [-0.35, -1, lerp(0.25, -0.2, lift)],
@@ -573,5 +595,443 @@ export class Animator {
     const bat2 = this.S.bat2;
     bat2.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, up);
     bat2.position.copy(hand).addScaledVector(up, 0.08);
+  }
+}
+
+// =====================================================================================
+// v2 presentation layer: umpire signals, celebrations, walk-off, runners, fielder actions,
+// left-arm bowler mirroring. Runs AFTER Animator.update and re-poses characters; it never
+// changes the Animator's own logic. All game fields read here are optional.
+// =====================================================================================
+const PAVILION = { x: -38, z: 18 };            // the batter walks off towards here (leg side, square)
+const UMP = { x: -0.1, z: -22.3 };
+const la = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const SIG_DUR = { four: 2.2, six: 2.4, out: 2.4, wide: 2.0, noball: 1.6, bye: 2.0, legbye: 2.0, freehit: 1.6 };
+const OUT_RE = /BOWLED|CAUGHT|LBW|RUN OUT|STUMPED|HIT WICKET/;
+const _pv = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1) };
+
+// Bat held in a hand: origin at the knob, local Y = toe->handle. Returns {pos, q} via outs.
+function batInHand(hand, toToe, faceHint, pos, q) {
+  batBasis(q, toToe, faceHint);
+  const up = _pv.c.copy(toToe).normalize().negate();
+  return pos.copy(hand).addScaledVector(up, 0.09);
+}
+
+export class Presenter {
+  constructor(S, anim) {
+    this.S = S; this.anim = anim;
+    this.time = 0;
+    this.sigQ = [];            // umpire signals: { sig, t0, dur, fallback }
+    this.wk = null;            // wicket celebration / walk-off
+    this.ms = null;            // milestone (bat raised)
+    this.ap = null;            // appeal
+    this.fa = [];              // fielder action trackers
+    this.prevState = null; this.prevMsg = '';
+    this.sigThisBall = false; this.wkThisBall = false;
+    this.msRuns = {};
+    this.nsPrev = null; this.stPrev = null; this.nsPhase = 0; this.stPhase = 0;
+    this.v = { hand: new THREE.Vector3(), H: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), held: new THREE.Vector3() };
+    // left-arm mirror: the bowler's rig, kit and avatar live in a group that is flipped (scale.x = -1)
+    // only for rendering; all rig/IK maths runs unmirrored (see preUpdate / postDrive).
+    this.mirrored = false;
+    this.mirror = new THREE.Group();
+    this.mirror.name = 'bowlerMirror';
+    S.scene.add(this.mirror);
+    const b = S.bowler;
+    for (const o of [b?.root, b?.limbs, b?.avatar?.obj]) if (o) this.mirror.add(o);
+    S.bowlerMirror = this.mirror;
+  }
+
+  // ---- external triggers (from the event channel) ----
+  trigger(kind, data = {}) {
+    const t = this.time;
+    if (kind === 'signal') {
+      if (!SIG_DUR[data.sig]) return;
+      if (!data.fallback) { this.sigQ = this.sigQ.filter((s) => !s.fallback); this.sigThisBall = true; }
+      if (this.sigQ.some((s) => s.sig === data.sig)) return;
+      const t0 = Math.max(t, ...this.sigQ.map((s) => s.t0 + s.dur));
+      this.sigQ.push({ sig: data.sig, t0, dur: data.dur ?? SIG_DUR[data.sig], fallback: !!data.fallback });
+    } else if (kind === 'wicket') {
+      if (this.wk) return;
+      if (!data.fallback) this.wkThisBall = true;
+      this.wk = { t0: t, how: data.how, init: false };
+      this.ap = null;
+    } else if (kind === 'milestone') {
+      this.ms = { t0: t, runs: data.runs };
+    } else if (kind === 'appeal') {
+      this.ap = { t0: t, kind: data.kind };
+    } else if (kind === 'reset') {
+      this.clear();
+    }
+  }
+
+  clear() {
+    this.sigQ = []; this.wk = null; this.ms = null; this.ap = null;
+    this.sigThisBall = false; this.wkThisBall = false;
+  }
+
+  preUpdate() {
+    this.mirror.scale.x = 1;
+    this.mirror.position.x = 0;
+    this.mirror.updateMatrixWorld(true);
+  }
+
+  // Mirror for left-armers, and shift sideways onto the bowler's run-up lane (game.bowlerInfo.runupX:
+  // over/round the wicket). The rig's own lane matches a right-arm over-the-wicket run-up.
+  postDrive(g) {
+    const bi = g?.bowlerInfo;
+    this.mirrored = !!(bi?.mirror ?? bi?.arm === 'L');
+    const base = g?.del?.spinner ? 0.44 : 0.6;
+    this.laneDx = Number.isFinite(bi?.runupX) && g?.state !== 'menu' ? bi.runupX - (this.mirrored ? -base : base) : 0;
+    if (!this.mirrored && !this.laneDx) return;
+    this.mirror.scale.x = this.mirrored ? -1 : 1;
+    this.mirror.position.x = this.laneDx;
+    this.mirror.updateMatrixWorld(true);
+    const blob = this.S.blobs?.find((e) => e.ch === this.S.bowler);
+    if (blob) blob.mesh.position.x = (this.mirrored ? -blob.mesh.position.x : blob.mesh.position.x) + this.laneDx;
+  }
+
+  // a world point computed by the (unmirrored) bowler rig, as it is rendered
+  bowlerWorld(v, out) { return out.set((this.mirrored ? -v.x : v.x) + (this.laneDx || 0), v.y, v.z); }
+
+  update(g, dt) {
+    if (!g) return;
+    this.time += dt;
+    const st = g.state;
+    if (st !== this.prevState) {
+      if (st === 'runup' || st === 'menu') {
+        this.clear();
+        if (st === 'runup' && g.freeHit) this.trigger('signal', { sig: 'freehit', fallback: true });
+      }
+      this.prevState = st;
+    }
+    this.fallbackFromMessage(g);
+    this.milestones(g);
+    this.umpire(g);
+    this.runners(g, dt);
+    this.fielderActions(g);
+    this.appeal(g);
+    this.celebrate(g);
+    this.milestonePose(g);
+    this.sigQ = this.sigQ.filter((s) => this.time < s.t0 + s.dur);
+    if (this.wk && this.time - this.wk.t0 > 30) this.wk = null;
+    if (this.ms && this.time - this.ms.t0 > 2.6) this.ms = null;
+    if (this.ap && this.time - this.ap.t0 > 1.3) this.ap = null;
+  }
+
+  // ---- message fallback (current game.js emits no events) ----
+  fallbackFromMessage(g) {
+    const m = (g.state === 'result' || g.state === 'end') ? (g.message || '') : '';
+    if (m === this.prevMsg) return;
+    this.prevMsg = m;
+    if (!m) return;
+    if (!this.sigThisBall) {
+      const sig = (s) => this.trigger('signal', { sig: s, fallback: true });
+      if (/NO BALL/.test(m)) sig('noball');
+      if (/WIDE/.test(m)) sig('wide');
+      if (/^SIX|\bSIX\b/.test(m)) sig('six');
+      else if (/^FOUR|\bFOUR\b/.test(m)) sig('four');
+      else if (/LEG BYE/.test(m)) sig('legbye');
+      else if (/\bBYE/.test(m)) sig('bye');
+      if (OUT_RE.test(m) && !/NOT OUT/.test(m)) sig('out');
+    }
+    if (!this.wkThisBall && OUT_RE.test(m) && !/NOT OUT/.test(m)) this.trigger('wicket', { how: m, fallback: true });
+  }
+
+  // striker passing 50 / 100 (only when the game tracks individual scores)
+  milestones(g) {
+    const bs = g.batters;
+    if (!bs) return;
+    const list = Array.isArray(bs) ? bs : Object.values(bs);
+    list.forEach((b, i) => {
+      if (!b || typeof b.runs !== 'number') return;
+      const key = b.name ?? i, prev = this.msRuns[key];
+      this.msRuns[key] = b.runs;
+      if (prev == null) return;
+      const onStrike = b.onStrike ?? (g.striker != null ? g.striker === i || g.striker === b : true);
+      if (onStrike && Math.floor(b.runs / 50) > Math.floor(prev / 50)) this.trigger('milestone', { runs: b.runs });
+    });
+  }
+
+  // ---- umpire ----
+  umpire(g) {
+    const ch = this.S.umpire;
+    if (!ch) return;
+    const t = this.time;
+    const base = readyPose(UMP.x, UMP.z, 0, g.state === 'runup' ? 0.35 : 0.15);
+    base.handL = [0.05, 0.95, 0.24]; base.handR = [-0.05, 0.95, 0.24];
+    base.elbowL = [1, -0.3, 0]; base.elbowR = [-1, -0.3, 0];
+    const s = this.sigQ.find((q) => t >= q.t0 && t < q.t0 + q.dur);
+    if (!s) { ch.pose(base); return; }
+    const age = t - s.t0, w = smooth(age / 0.25) * smooth((s.dur - age) / 0.35);
+    const p = { ...base };
+    let hL = base.handL, hR = base.handR;
+    switch (s.sig) {
+      case 'six': hL = [0.14, 2.1, 0.05]; hR = [-0.14, 2.1, 0.05]; p.lean = -0.05; break;
+      case 'out': hR = [-0.12, 2.02, 0.22]; p.lean = -0.04; p.headPitch = -0.1; break;
+      case 'four': hR = [lerp(-0.6, 0.3, 0.5 + 0.5 * Math.sin(age * 8)), 1.4, 0.38]; p.elbowR = [-0.5, -1, 0]; break;
+      case 'wide': hL = [0.78, 1.45, 0.05]; hR = [-0.78, 1.45, 0.05]; break;
+      case 'noball': hR = [-0.78, 1.45, 0.05]; break;
+      case 'bye': hR = [-0.16, 2.12, 0.08]; break;
+      case 'legbye': {
+        p.footL = la(base.footL, [0.12, 0.45, 0.28], w); p.kneeL = [0.2, 0.2, 1];
+        hL = [0.13, 0.8, 0.48]; p.lean = lerp(p.lean, 0.25, w);
+        break;
+      }
+      case 'freehit': {
+        const a = age * 7;
+        hR = [-0.05 + 0.22 * Math.cos(a), 2.05, 0.06 + 0.22 * Math.sin(a)]; p.elbowR = [-1, 0.2, 0];
+        break;
+      }
+    }
+    p.handL = la(base.handL, hL, w); p.handR = la(base.handR, hR, w);
+    ch.pose(p);
+  }
+
+  // ---- runners (rules agent: g.runners = { striker:{x,z}, nonStriker:{x,z}, running }) ----
+  runners(g, dt) {
+    const R = g.runners;
+    if (!R || g.state === 'menu') { this.nsPrev = this.stPrev = null; return; }
+    const ns = R.nonStriker ?? g.nonStriker;
+    if (ns && Number.isFinite(ns.x) && Number.isFinite(ns.z)) {
+      const ch = this.S.nonStriker;
+      const r = this.runAt(ch, ns, 'nsPrev', 'nsPhase', dt);
+      r.p.handR = r.moving ? [-0.24, 0.84, 0.18] : [-0.26, 0.86, 0.16];
+      r.p.handL = r.moving ? r.p.handL : [0.2, 0.9, 0.06];
+      r.p.elbowR = [-1, -0.3, -0.3];
+      ch.pose(r.p);
+      this.carryBat(ch, this.S.bat2, r.moving ? 0.55 : 0.35, false);
+    }
+    const sk = R.striker;
+    if (R.running && sk && Number.isFinite(sk.x) && Number.isFinite(sk.z) && !this.wk) {
+      const ch = this.S.batsman;
+      const r = this.runAt(ch, sk, 'stPrev', 'stPhase', dt);
+      r.p.handR = [-0.24, 0.84, 0.18]; r.p.elbowR = [-1, -0.3, -0.3];
+      ch.pose(r.p);
+      this.carryBat(ch, this.S.bat, 0.55, true);
+    } else this.stPrev = null;
+  }
+
+  runAt(ch, pos, prevKey, phaseKey, dt) {
+    const prev = this[prevKey];
+    let v = 0, yaw = ch.root.rotation.y;
+    if (prev && dt > 0) {
+      const dx = pos.x - prev.x, dz = pos.z - prev.z, d = Math.hypot(dx, dz);
+      if (d < 3) {
+        v = d / dt;
+        prev.v = lerp(prev.v ?? 0, v, 0.3); v = prev.v;
+        if (d > 1e-4) prev.yaw = Math.atan2(dx, dz);
+        this[phaseKey] += (d * Math.PI) / (2 * strideOf(Math.max(v, 0.5)));
+      }
+      yaw = prev.yaw ?? yaw;
+    }
+    this[prevKey] = { x: pos.x, z: pos.z, v, yaw };
+    const moving = v > 0.4;
+    const p = moving ? runPose(pos.x, pos.z, yaw, this[phaseKey], v) : readyPose(pos.x, pos.z, prev?.yaw ?? 0, 0.1);
+    return { p, moving };
+  }
+
+  // a bat carried in the right hand: toe down and `fwd` metres forward of the hand
+  carryBat(ch, mesh, fwd, isMatrix, up = false) {
+    if (!mesh) return;
+    const v = this.v, hand = v.hand.copy(ch.handW.R);
+    const f = _pv.a.set(0, 0, 1).applyQuaternion(ch.root.quaternion);
+    const toToe = _pv.b.set(0, up ? 0.8 : -0.8, 0).addScaledVector(f, fwd);
+    batInHand(hand, toToe, f, v.H, v.q);
+    if (isMatrix) mesh.matrix.compose(v.H, v.q, _pv.one);
+    else { mesh.position.copy(v.H); mesh.quaternion.copy(v.q); }
+  }
+
+  // ---- fielder actions (fielding agent: f.action = 'dive'|'throw'|'catch'|'field' or {kind,...}) ----
+  fielderActions(g) {
+    const fs = g.fielders;
+    if (!fs) return;
+    fs.forEach((f, i) => {
+      const a = f?.action, ch = this.S.fielders?.[i];
+      const kind = typeof a === 'string' ? a : a?.kind;
+      const tr = this.fa[i] ??= { key: null, t0: 0 };
+      const key = kind ? `${kind}|${a?.t ?? ''}` : null;
+      if (key !== tr.key) {
+        tr.key = key; tr.t0 = this.time;
+        const tx = a?.x ?? g.ball?.p?.x ?? f.x, tz = a?.z ?? g.ball?.p?.z ?? f.z;
+        tr.tx = tx; tr.tz = tz; tr.ty = g.ball?.p?.y ?? 1;
+        tr.side = typeof a?.side === 'number' ? a.side : a?.dir === 'L' || a?.side === 'L' ? 1 : a?.dir === 'R' || a?.side === 'R' ? -1 : null;
+      }
+      if (!kind || !ch) return;
+      const tk = g.taker, isTaker = tk && tk.i === i && (g.state === 'result' || g.state === 'end');
+      if (isTaker && kind !== 'throw') return; // the take/hold pose already shows it
+      const age = this.time - tr.t0;
+      const yaw0 = this.anim.fs?.[i]?.yaw ?? Math.atan2(-f.x, -f.z);
+      if (kind === 'dive') this.divePose(ch, f, tr, age, yaw0);
+      else if (kind === 'throw') this.throwPose(g, ch, f, age, isTaker);
+      else if (kind === 'catch') this.catchPose(g, ch, f, yaw0);
+    });
+  }
+
+  divePose(ch, f, tr, age, yaw) {
+    if (age > 1.25) return;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const dx = tr.tx - f.x, dz = tr.tz - f.z;
+    const lat = dx * c - dz * s;                         // + = his left (root-local +x)
+    const side = tr.side ?? (lat >= 0 ? 1 : -1);
+    const reach = clamp(Math.abs(lat), 0.6, 1.6);
+    const down = smooth(age / 0.35), up = smooth((age - 0.55) / 0.7), k = down * (1 - up);
+    const off = reach * smooth(age / 0.4);               // lateral travel of the body (visual only)
+    const x = f.x + side * off * 0.6 * c, z = f.z - side * off * 0.6 * s;
+    const p = readyPose(x, z, yaw, 1 - k);
+    p.hipY = lerp(p.hipY, 0.3, k); p.hipX = side * 0.25 * k;
+    p.hipRoll = -side * 1.1 * k; p.roll = -side * 0.45 * k; p.lean = lerp(p.lean, 0.35, k);
+    p.headPitch = lerp(p.headPitch ?? 0, -0.3, k);
+    // arms stretched out towards the ball, legs trailing
+    const hy = lerp(0.62, 0.35, k);
+    p.handL = la(p.handL, [side * 1.15, hy, 0.3], k); p.handR = la(p.handR, [side * 1.05, hy, 0.15], k);
+    p.elbowL = [side, 0.3, 0]; p.elbowR = [side, 0.3, 0];
+    p.footL = la(p.footL, [-side * 0.45 + 0.1, 0.1, -0.1], k); p.footR = la(p.footR, [-side * 0.6 - 0.1, 0.1, 0.05], k);
+    ch.pose(p);
+  }
+
+  throwPose(g, ch, f, age, isTaker) {
+    if (age > 1.1) return;
+    // throw at whichever set of stumps is nearer
+    const tz = Math.hypot(f.x, f.z) < Math.hypot(f.x, f.z + 20.12) ? 0 : -20.12;
+    const yaw = Math.atan2(-f.x, tz - f.z);
+    const u = age;
+    const p = readyPose(f.x, f.z, yaw, 0.2);
+    p.hipY = keys([[0, 0.8], [0.25, 0.8], [0.35, 0.98], [0.45, 0.86], [0.6, 0.84], [1.1, 0.95]], u);
+    p.twist = keys([[0, 0], [0.25, -0.5], [0.42, -0.95], [0.55, 0.35], [0.75, 0.45], [1.1, 0]], u);
+    p.hipYaw = keys([[0, 0], [0.3, -0.6], [0.5, 0.2], [1.1, 0]], u);
+    p.lean = keys([[0, 0.45], [0.25, 0.3], [0.45, -0.05], [0.6, 0.5], [0.8, 0.4], [1.1, 0.1]], u);
+    p.footL = [0.12, 0.08 + 0.12 * Math.sin(Math.PI * clamp((u - 0.3) / 0.2, 0, 1)), keys([[0, 0.02], [0.3, 0.05], [0.5, 0.45], [1.1, 0.45]], u)];
+    p.footR = [-0.14, 0.08, keys([[0, -0.02], [0.3, -0.25], [0.7, -0.2], [0.9, 0.15]], u)];
+    p.handL = [keys([[0, 0.1], [0.3, 0.45], [0.5, 0.35], [0.7, 0.2]], u), keys([[0, 0.9], [0.3, 1.45], [0.55, 1.2], [0.8, 0.95]], u), keys([[0, 0.4], [0.3, 0.45], [0.6, 0.0], [1.1, 0.1]], u)];
+    p.handR = [keys([[0, -0.08], [0.25, -0.25], [0.42, -0.5], [0.52, -0.2], [0.75, 0.25], [1.1, -0.2]], u),
+      keys([[0, 0.95], [0.25, 1.3], [0.42, 1.55], [0.52, 1.95], [0.75, 0.95], [1.1, 0.9]], u),
+      keys([[0, 0.4], [0.25, 0.0], [0.42, -0.4], [0.52, 0.25], [0.75, 0.5], [1.1, 0.1]], u)];
+    p.elbowR = [-1, -0.4, -0.5]; p.elbowL = [1, -0.4, -0.2];
+    ch.pose(p);
+    if (isTaker && u < 0.52) this.S.heldBall = this.v.held.copy(ch.gripW.R);
+  }
+
+  catchPose(g, ch, f, yaw) {
+    const high = (g.ball?.p?.y ?? 1.2) > 1.7;
+    const p = readyPose(f.x, f.z, yaw, high ? 0.1 : 0.5);
+    p.handL = high ? [0.07, 2.02, 0.22] : [0.07, 1.15, 0.42];
+    p.handR = high ? [-0.07, 2.02, 0.22] : [-0.07, 1.15, 0.42];
+    p.elbowL = [1, -0.8, 0]; p.elbowR = [-1, -0.8, 0];
+    p.headPitch = high ? -0.45 : -0.1;
+    ch.pose(p);
+  }
+
+  // ---- appeal: bowler turns to the umpire, arms up; keeper and slip go up too ----
+  appeal(g) {
+    if (!this.ap || this.wk) return;
+    const age = this.time - this.ap.t0, k = smooth(age / 0.2) * smooth((1.3 - age) / 0.3);
+    const b = this.S.bowler;
+    if (b) {
+      const x = b.root.position.x, z = b.root.position.z;
+      const yaw = Math.atan2(UMP.x - x, UMP.z - z);
+      const p = readyPose(x, z, yaw, 0);
+      p.handL = la(p.handL, [0.28, 2.05, 0.25], k); p.handR = la(p.handR, [-0.28, 2.05, 0.25], k);
+      p.lean = -0.12 * k; p.headPitch = -0.25 * k;
+      b.pose(p);
+    }
+    (g.fielders ?? []).slice(0, 2).forEach((f, i) => {
+      const ch = this.S.fielders?.[i];
+      if (!ch || !f) return;
+      const p = readyPose(f.x, f.z, Math.atan2(-f.x, -1 - f.z), 0.2 * (1 - k));
+      p.handL = la(p.handL, [0.25, 2.0, 0.2], k); p.handR = la(p.handR, [-0.25, 2.0, 0.2], k);
+      ch.pose(p);
+    });
+  }
+
+  // ---- wicket: bowler and close fielders celebrate; the striker drops his head and walks off ----
+  celebrate(g) {
+    const W = this.wk;
+    if (!W) return;
+    const age = this.time - W.t0, S = this.S;
+    if (!W.init) {
+      W.init = true;
+      const bp = S.bowler?.root.position ?? { x: 0, z: -17 };
+      W.bx = bp.x; W.bz = bp.z;
+      // run towards the nearest team-mate (keeper by default)
+      let best = null, bd = Infinity;
+      (g.fielders ?? []).forEach((f) => { const d = Math.hypot(f.x - bp.x, f.z - bp.z); if (d < bd) { bd = d; best = f; } });
+      const tx = best && bd < 25 ? best.x : 0.2, tz = best && bd < 25 ? best.z : 14;
+      const d = Math.hypot(tx - bp.x, tz - bp.z) || 1;
+      W.dx = (tx - bp.x) / d; W.dz = (tz - bp.z) / d;
+      const sp = S.batsman?.root.position ?? { x: 0, z: 0.3 };
+      W.sx = sp.x; W.sz = sp.z; W.syaw = S.batsman?.root.rotation.y ?? Math.PI / 2;
+      W.wyaw = Math.atan2(PAVILION.x - sp.x, PAVILION.z - sp.z);
+    }
+    const t = this.time;
+    // bowler: a few running strides, then jumping with fists pumping
+    if (S.bowler) {
+      const runD = 2.6 * smooth(age / 0.9);
+      const x = W.bx + W.dx * runD, z = W.bz + W.dz * runD, yaw = Math.atan2(W.dx, W.dz);
+      let p;
+      if (age < 0.8) p = runPose(x, z, yaw, runD * Math.PI / (2 * strideOf(3.5)), 3.5 * (1 - age / 0.9));
+      else {
+        p = readyPose(x, z, yaw, 0);
+        const hop = Math.max(0, Math.sin((age - 0.8) * 9));
+        p.hipY += 0.07 * hop; p.footL = [0.13, 0.08 + 0.07 * hop, 0]; p.footR = [-0.13, 0.08 + 0.07 * hop, 0];
+        const pump = 0.5 + 0.5 * Math.sin((age - 0.8) * 9);
+        p.handL = [0.3, 1.75 + 0.3 * pump, 0.12]; p.handR = [-0.3, 1.75 + 0.3 * (1 - pump), 0.12];
+        p.lean = -0.1; p.headPitch = -0.3;
+        p.elbowL = [1, -0.2, -0.3]; p.elbowR = [-1, -0.2, -0.3];
+      }
+      if (age < 3) S.bowler.pose(p);
+    }
+    // close fielders (keeper, slip and anyone within ~30 m of the pitch), not the catcher
+    if (age > 0.15 && age < 2.6) {
+      const tk = g.taker && (g.state === 'result' || g.state === 'end') ? g.taker.i : -1;
+      (g.fielders ?? []).forEach((f, i) => {
+        if (i === tk || !f || (i > 1 && Math.hypot(f.x, f.z + 10) > 30)) return;
+        const ch = S.fielders?.[i];
+        if (!ch || (f.action && typeof f.action === 'string' && f.action !== 'field')) return;
+        const p = readyPose(f.x, f.z, Math.atan2(-f.x, -10 - f.z), 0);
+        const ph = (age - 0.15) * 8 + i;
+        const k = smooth((age - 0.15) / 0.25) * smooth((2.6 - age) / 0.3);
+        p.hipY += 0.05 * Math.max(0, Math.sin(ph)) * k;
+        p.handL = la(p.handL, [0.3, 1.9 + 0.12 * Math.sin(ph), 0.1], k);
+        p.handR = la(p.handR, [-0.3, 1.9 + 0.12 * Math.cos(ph), 0.1], k);
+        ch.pose(p);
+      });
+    }
+    // striker: head drops, turns, then walks off towards the pavilion with the bat in one hand
+    const bm = S.batsman;
+    if (!bm) return;
+    const WALK = 1.0, V = 1.45;
+    const d = Math.max(0, age - WALK) * V;
+    const x = W.sx + Math.sin(W.wyaw) * d, z = W.sz + Math.cos(W.wyaw) * d;
+    let p;
+    if (age < WALK + 0.15) {
+      const turn = smooth((age - 0.75) / 0.4);
+      p = readyPose(x, z, W.syaw + wrap(W.wyaw - W.syaw) * turn, 0.05);
+      const k = smooth(age / 0.35);
+      p.headPitch = 0.6 * k; p.lean = 0.22 * k;
+      p.handL = [0.2, 0.92, 0.12];
+    } else {
+      p = runPose(x, z, W.wyaw, d * Math.PI / (2 * strideOf(V)), V);
+      p.headPitch = 0.35; p.lean = 0.1;
+    }
+    p.handR = [-0.24, 0.82, 0.08]; p.elbowR = [-1, -0.3, -0.3];
+    bm.pose(p);
+    this.carryBat(bm, S.bat, 0.25, true);
+  }
+
+  // ---- milestone: bat raised high in the right hand, face to the dressing room ----
+  milestonePose(g) {
+    if (!this.ms || this.wk || g.runners?.running) return;
+    const bm = this.S.batsman;
+    if (!bm) return;
+    const age = this.time - this.ms.t0, k = smooth(age / 0.4) * smooth((2.6 - age) / 0.4);
+    const pos = bm.root.position, y0 = bm.root.rotation.y;
+    const yaw = y0 + wrap(Math.PI - y0) * k;
+    const p = readyPose(pos.x, pos.z, yaw, 0);
+    p.handR = la([-0.24, 0.9, 0.1], [-0.2, 2.1, 0.12], k); p.elbowR = [-1, 0, -0.2];
+    p.handL = la([0.24, 0.9, 0.05], [0.3, 1.6, 0.15], k);
+    p.headPitch = -0.2 * k;
+    bm.pose(p);
+    this.carryBat(bm, this.S.bat, -0.1, true, k > 0.5);
   }
 }
