@@ -1,8 +1,10 @@
 // Game rules & flow: deliveries, wickets, fielding, scoring, target chase.
 import { gauss, clamp } from './vec.js';
-import { Ball, stepBall, hitsStumps, BALL_R, STUMPS } from './physics.js';
+import { Ball, stepBall, hitsStumps, BALL_R, STUMPS, setPitch, setWind } from './physics.js';
 import { Bat } from './bat.js';
-import { DIFFICULTY, makeDelivery, SIM_DT } from './bowling.js';
+import { DIFFICULTY, makeDelivery, SIM_DT, launchBall, ballCondition, makeConditions } from './bowling.js';
+import { BowlingPlanner, bowlerInfo } from './bowlers.js';
+import { randomPitch, Pitch } from './pitch.js';
 
 export const DT = SIM_DT;
 export const GROUND_CENTER = { x: 0, z: -10.06 };
@@ -51,9 +53,16 @@ export class Game {
     this.played = null;   // the shot played this ball: { dir, power }
     this.message = '';
     this.stumpsBroken = false;
+    // v2 event channel: gameplay code calls emit(); presentation (main.js/ui.js/sound.js)
+    // calls drainEvents() once per frame. See V2_CONTRACT.md for event types.
+    this.events = [];
+    this.stats = { wagon: [], pitchMap: [], speeds: [] };
   }
 
-  start({ difficulty, target, overs }) {
+  emit(type, data = {}) { this.events.push({ type, t: this.t, ...data }); }
+  drainEvents() { const e = this.events; this.events = []; return e; }
+
+  start({ difficulty, target, overs, pitch, conditions }) {
     this.cfg = DIFFICULTY[difficulty];
     this.target = target;
     this.totalBalls = overs * 6;
@@ -62,13 +71,41 @@ export class Game {
     this.outcome = null;
     this.power = false;
     this.bat.configure(this.cfg);
+    // v2 bowling: pitch, weather, ball and a planning bowling attack for this match
+    this.pitch = pitch ? new Pitch(pitch) : randomPitch();
+    this.conditions = conditions || makeConditions();
+    setPitch(this.pitch);
+    setWind(this.conditions.wind);
+    this.planner = new BowlingPlanner(this.cfg, difficulty);
+    this.matchOvers = this.format === 'Test' ? 90 : this.format === 'ODI' ? 50 : overs;
+    this.ballAge = 0;
+    this.del = null; this.pitchMark = null;
     this.nextBall();
   }
 
   nextBall() {
+    // tell the bowler what happened to the last ball (and fill in the pitch map)
+    if (this.del && this.planner) {
+      const runs = this.runs - (this.prevRuns ?? 0);
+      const wicket = this.wkts > (this.prevWkts ?? 0);
+      this.planner.observe({ runs, wicket, msg: this.message });
+      if (this.pitchMark) this.pitchMark.outcome = this.message;
+    }
+    this.prevRuns = this.runs; this.prevWkts = this.wkts;
     this.state = 'runup';
     this.t = 0;
-    this.del = makeDelivery(this.cfg);
+    const p = this.planner;
+    if (p) {
+      p.setBatter(this.wkts); // memory per batter: a new batter after each wicket
+      this.ballAge = this.balls / 6;
+      this.ballCond = ballCondition(this.ballAge, this.matchOvers);
+      this.pitch.update(this.balls, this.matchOvers * 6);
+      const over = Math.floor(this.balls / 6);
+      const ctx = { pitch: this.pitch, ball: this.ballCond, conditions: this.conditions };
+      if (over !== p.over) p.startOver(over, ctx);
+      this.bowlerInfo = bowlerInfo(p.bowler);
+      this.del = makeDelivery(this.cfg, { ...ctx, bowler: p.bowler, plan: p.plan(ctx) });
+    } else this.del = makeDelivery(this.cfg);
     this.pred = null; this.noise = { x: 0, y: 0 };
     this.batHit = false; this.padHit = false; this.crease = null; this.taker = null;
     this.stumpsBroken = false;
@@ -138,15 +175,19 @@ export class Game {
 
   release() {
     const d = this.del, b = this.ball;
-    b.reset();
-    b.p = { ...d.p0 }; b.v = { ...d.v0 }; b.w = { ...d.w };
-    b.swing = d.swing; b.swingOn = true; b.seamKick = d.seam;
+    launchBall(b, d);
     // Batsman reads the delivery (footwork). Imperfect on higher difficulty.
     const c = b.clone();
     let n = 0;
     for (; n < 20000 && c.p.z < CONTACT_Z; n++) stepBall(c, DT);
     this.pred = { ...c.p };
     this.flightTime = n * DT;
+    const fb = c.firstBounce;
+    // pitch map entry (the outcome is filled in when the next ball starts)
+    this.pitchMark = fb ? { x: fb.x, z: fb.z, outcome: null } : { x: c.p.x, z: c.p.z, outcome: null, fullToss: true };
+    this.stats?.pitchMap?.push(this.pitchMark);
+    this.stats?.speeds?.push(Math.round(d.speedKmh));
+    this.emit?.('delivery', { bowler: d.bowler, kind: d.kind, speedKmh: d.speedKmh, variation: d.variation, pitch: d.pitch });
     const sd = this.cfg.noise;
     this.noise = { x: gauss() * sd, y: gauss() * sd * 1.5 };
     this.retarget();
@@ -299,6 +340,7 @@ export class Game {
     if (wicket) this.wkts++;
     if (legal) this.balls++;
     this.message = msg;
+    this.emit('result', { runs, extras, legal, wicket, msg });
     this.state = 'result';
     this.t = 0;
     if (this.runs >= this.target) this.end('won');
