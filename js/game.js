@@ -287,6 +287,12 @@ export class Game {
       bf.backT = mode === 'down' ? { x: bf.frontT.x - 0.05, z: fz + 0.5 } : { ...STANCE.back };
       // inside-out: step away to leg to free the arms, the back foot goes first
       if (def?.stepLeg) bf.backT = { x: Math.min(bf.backT.x, bf.frontT.x) - 0.12, z: bf.backT.z };
+      // a real front-foot stride is about a metre: on a long reach the back foot drags forward on its
+      // toe rather than the legs splitting (the pads follow, so LBW sees the same feet)
+      if (mode === 'front' && !kneel) {
+        const dx = bf.backT.x - bf.frontT.x, dz = bf.backT.z - bf.frontT.z, d = Math.hypot(dx, dz), MAX = 0.98;
+        if (d > MAX) bf.backT = { x: bf.frontT.x + (dx * MAX) / d, z: bf.frontT.z + (dz * MAX) / d };
+      }
     } else if (mode === 'back') {
       // back and across: the back foot goes towards off stump, the front foot follows
       const hx = def && HORIZONTAL(def) ? 0.28 : 0.32;
