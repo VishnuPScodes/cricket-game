@@ -26,6 +26,8 @@ Pick a difficulty, set a target and chase it down before your overs or wickets r
 
 Pressing an arrow chooses the shot and swings at once, so the moment you press is your timing. The exact shot depends on your footwork and where the ball arrives.
 
+Timing also aims the shot, as in real cricket. Perfectly timed, the ball goes where the shot points and comes off hardest. Early, the bat has already come through, so the ball goes more to the leg side (an on drive drifts to mid-wicket, a pull goes behind square). Late, the face is still open, so it goes more to the off side or finer (a cover drive goes squarer to point, a cut or a glance goes finer). Late edges are thinner and fly finer.
+
 | Key | Action |
 |---|---|
 | <kbd>↑</kbd> | Straight drive |
@@ -33,7 +35,13 @@ Pressing an arrow chooses the shot and swings at once, so the moment you press i
 | <kbd>←</kbd> | On drive, leg glance, pull or hook |
 | <kbd>↓</kbd> | Forward or back defence |
 | <kbd>↓</kbd>+<kbd>←</kbd> / <kbd>↓</kbd>+<kbd>→</kbd> | Sweep / late cut (second arrow within 60 ms) |
+| <kbd>↑</kbd>+<kbd>←</kbd> / <kbd>↑</kbd>+<kbd>→</kbd> | Leg glance / cover drive |
 | <kbd>Space</kbd> + arrow | Loft the shot |
+| <kbd>Space</kbd> + <kbd>↓</kbd>+<kbd>←</kbd> | Slog sweep over deep mid-wicket |
+| <kbd>Space</kbd> + <kbd>↑</kbd>+<kbd>→</kbd> | Inside-out: step to leg and loft over extra cover (<kbd>Space</kbd> + <kbd>→</kbd> does it by itself to a ball on the stumps or leg side) |
+| <kbd>Space</kbd> + <kbd>→</kbd> to a short, wide ball | Upper cut over point and third man |
+| <kbd>W</kbd> | Scoop over the keeper's head (full balls; very risky off a short one) |
+| <kbd>Q</kbd> | Reverse sweep to point and third man (against spin or slower balls; risky against pace) |
 | <kbd>L</kbd> / <kbd>X</kbd> | Leave the ball (careful: padding up can be LBW) |
 | hold <kbd>Shift</kbd> | Dance down the pitch |
 | hold <kbd>B</kbd> / <kbd>F</kbd> | Back foot / front foot (otherwise chosen by length) |
@@ -42,7 +50,7 @@ Pressing an arrow chooses the shot and swings at once, so the moment you press i
 | <kbd>D</kbd> | Review your dismissal (DRS) within ~3 s |
 | <kbd>H</kbd> | Controls help · <kbd>Enter</kbd> closes an overlay |
 
-> **Tip:** pulling a full ball or driving a short one is asking for trouble. The timing flash after each ball tells you how early or late you were.
+> **Tip:** pulling a full ball, driving a short one, scooping a bouncer or reverse-sweeping a fast bowler is asking for trouble. The timing flash after each ball tells you how early or late you were.
 
 ## ⚙️ Match Setup
 

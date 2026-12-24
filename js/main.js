@@ -50,9 +50,11 @@ addEventListener('resize', () => {
 // Arrows hit the ball: ↑ straight drive, → cover drive / square cut, ← on drive / pull / hook /
 // leg glance, ↓ forward / back defence (the actual shot depends on footwork and the ball).
 // Combos (second arrow within 60 ms): ↓+← sweep, ↓+→ late cut, ↑+← leg glance, ↑+→ cover drive.
-// Space (tapped beforehand, or held) lofts the shot. Footwork: hold Shift = dance down the pitch,
-// Ctrl or B = back foot, F = front foot, otherwise automatic. L or X = leave the ball.
-const ARROWS = { ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down' };
+// Space (tapped beforehand, or held) lofts the shot: Space+↓+← slog sweep, Space+↑+→ inside-out,
+// Space+→ becomes an upper cut to a short wide ball. W = scoop, Q = reverse sweep (each swings at
+// once, like an arrow). Footwork: hold Shift = dance down the pitch, B (or Ctrl) = back foot,
+// F = front foot, otherwise automatic. L or X = leave the ball.
+const ARROWS = { ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', KeyW: 'scoop', KeyQ: 'reverse' };
 const footKeys = new Set();
 function updateFoot() {
   const mode = footKeys.has('down') ? 'down' : footKeys.has('back') ? 'back' : footKeys.has('front') ? 'front' : null;

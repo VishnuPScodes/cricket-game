@@ -31,26 +31,38 @@ export const PERFECT_MS = 12;
 // Arrow keys play the shot: the arrow picks the direction and starts the swing. Which actual
 // shot that is depends on the footwork and the ball (see chooseShot). Without power the ball is
 // kept down; with power (Space) it is lofted. aim = legacy bat yaw (+ = leg side).
+// Two specialist keys play their shot whatever the ball: 'scoop' (W) and 'reverse' (Q).
 export const SHOTS = {
   up: { aim: 0 },        // straight drive
   left: { aim: 0.45 },   // on drive / pull / hook / leg glance
-  right: { aim: -0.6 },  // cover drive / square cut
+  right: { aim: -0.6 },  // cover drive / square cut / upper cut / inside-out
   down: { aim: 0, block: true }, // forward / back defence
+  scoop: { aim: 0.12 },  // ramp over the keeper
+  reverse: { aim: -1.1 }, // reverse sweep
 };
 
-// The shot for a set of arrows given the footwork and where the ball will be at contact
-// (`c` = {x, y} at the contact plane). Combos: Down+Left sweep, Down+Right late cut,
-// Up+Left leg glance, Up+Right cover drive.
-export function chooseShot(dirs, foot, c) {
+// The shot for a set of keys given the footwork, where the ball will be at contact (`c` = {x, y}
+// at the contact plane) and whether it is a power (lofted) shot. Combos (second arrow within
+// COMBO_WINDOW): Down+Left sweep (slog sweep with power), Down+Right late cut, Up+Left leg glance,
+// Up+Right cover drive (inside-out with power). With power, Right turns into an upper cut to a
+// short, wide ball and into an inside-out loft to a ball on the stumps or leg side.
+export function chooseShot(dirs, foot, c, power = false) {
   const has = (d) => dirs.includes(d);
   const y = c?.y ?? 0.5, x = c?.x ?? 0;
-  if (has('down') && has('left')) return 'sweep';
+  if (has('scoop')) return 'scoop';
+  if (has('reverse')) return 'reverse sweep';
+  if (has('down') && has('left')) return power ? 'slog sweep' : 'sweep';
   if (has('down') && has('right')) return 'late cut';
   if (has('up') && has('left')) return 'leg glance';
-  if (has('up') && has('right')) return 'cover drive';
+  if (has('up') && has('right')) return power ? 'inside-out' : 'cover drive';
   if (has('down')) return foot === 'back' ? 'back defence' : 'forward defence';
   if (has('up')) return 'straight drive';
-  if (has('right')) return foot === 'back' || y > 0.85 ? 'square cut' : 'cover drive';
+  if (has('right')) {
+    if (power && y > 0.95 && x > 0.25) return 'upper cut';
+    if (foot === 'back' || y > 0.85) return 'square cut';
+    if (power && x < 0.04) return 'inside-out';
+    return 'cover drive';
+  }
   if (has('left')) {
     if (y >= 1.3) return 'hook';
     if (foot === 'back' || y > 0.8) return 'pull';
@@ -120,6 +132,7 @@ export class Game {
     this.played = null;   // the shot played this ball: { dir, power }
     this.message = '';
     this.stumpsBroken = false;
+    this.forceShot = null;    // tests / tutorials: play this SHOT_DEFS name whatever the arrows
     this.footInput = null;    // footwork the player is asking for: 'down' (Shift), 'back' (Ctrl/B), 'front' (F)
     this.resetBatting();
     // v2 event channel: gameplay code calls emit(); presentation (main.js/ui.js/sound.js)
@@ -205,6 +218,7 @@ export class Game {
       backT: { ...STANCE.back }, frontT: { ...STANCE.front },
     };
     this.autoFoot = null; this.batterShot = null; this.shotPlan = null; this.dirs = [];
+    this.batterHands = 'normal';   // 'reversed' while the hands are swapped (reverse sweep)
     this.pressT = null; this.pressErr = null; this.timingDone = false; this.lastTiming = null;
     this.lastEdge = null; this.lastLBW = null; this.padDeflected = false; this.leaving = false;
   }
@@ -212,12 +226,12 @@ export class Game {
   // Ball position when it reaches the plane z (from the current state), and the time until then.
   predictAt(z) {
     const b = this.ball;
-    if (this.state !== 'play' || this.batHit) return { p: { ...DEFAULT_CONTACT, z }, t: 0 };
-    if (b.p.z >= z) return { p: { ...b.p }, t: 0 };
+    if (this.state !== 'play' || this.batHit) return { p: { ...DEFAULT_CONTACT, z }, t: 0, v: null };
+    if (b.p.z >= z) return { p: { ...b.p }, t: 0, v: { ...b.v } };
     const c = b.clone();
     let n = 0;
     for (; n < 6000 && c.p.z < z && !c.stopped; n++) stepBall(c, DT);
-    return { p: { ...c.p }, t: n * DT };
+    return { p: { ...c.p }, t: n * DT, v: { ...c.v } };
   }
 
   contactZ(foot) {
@@ -243,14 +257,16 @@ export class Game {
     const foot0 = footReq || this.autoFoot || 'front';
     let cz = this.contactZ(foot0);
     let pr = this.predictAt(cz);
-    const name = chooseShot(dirs, foot0, pr.p);
+    // forceShot: a named shot whatever the keys and the ball (tests / tutorials)
+    const name = this.forceShot || chooseShot(dirs, foot0, pr.p, power);
     if (!name) return null;
     const def = shotDef(name, power);
     let foot = foot0;
     if (def.foot && !(def.foot === 'front' && foot0 === 'down')) foot = def.foot;
     if (foot !== foot0) { cz = this.contactZ(foot); pr = this.predictAt(cz); }
     const ttc = this.bat.timeToContact(def.phiT, def.drive);
-    return { name, def, foot, cz, contact: pr.p, tRem: pr.t, ttc, idealIn: pr.t - ttc };
+    const speed = pr.v ? Math.hypot(pr.v.x, pr.v.y, pr.v.z) : 0;
+    return { name, def, foot, cz, contact: pr.p, speed, tRem: pr.t, ttc, idealIn: pr.t - ttc };
   }
 
   // Seconds from now until the ideal moment to press for these arrows (for bots / tutorials).
@@ -265,9 +281,12 @@ export class Game {
     bf.mode = mode; bf.z = cz;
     const x = c.x + (this.noise?.x || 0);
     if (mode === 'front' || mode === 'down') {
-      const fz = def?.name === 'sweep' ? cz + 0.12 : cz + (mode === 'down' ? 0.25 : 0.2);
-      bf.frontT = { x: clamp(x - (def?.padGap ?? 0.18), -0.7, 0.35), z: fz };
+      const kneel = def && def.pMinY < 0.5;   // sweeps and the scoop go down on one knee
+      const fz = kneel ? cz + 0.12 : cz + (mode === 'down' ? 0.25 : 0.2);
+      bf.frontT = { x: clamp(x - (def?.padGap ?? 0.18), -0.85, 0.35), z: fz };
       bf.backT = mode === 'down' ? { x: bf.frontT.x - 0.05, z: fz + 0.5 } : { ...STANCE.back };
+      // inside-out: step away to leg to free the arms, the back foot goes first
+      if (def?.stepLeg) bf.backT = { x: Math.min(bf.backT.x, bf.frontT.x) - 0.12, z: bf.backT.z };
     } else if (mode === 'back') {
       // back and across: the back foot goes towards off stump, the front foot follows
       const hx = def && HORIZONTAL(def) ? 0.28 : 0.32;
@@ -323,6 +342,7 @@ export class Game {
     const { def, foot, name } = plan;
     this.shotPlan = plan;
     this.batterShot = name;
+    this.batterHands = def.hands || 'normal';
     this.aim = def.yaw;
     this.shot = def.drive < 0.3 ? -2 : def.lofted ? 1 : -1;
     this.played = { dir: this.dirs[0], power: def.lofted, name, foot, dirs: [...this.dirs] };
@@ -330,8 +350,10 @@ export class Game {
     // bat is placed at the edge and the error grows (wrong shot for the length or line).
     const c = plan.contact, [yl, yh] = def.y, [xl, xh] = def.x;
     const mY = Math.max(0, yl - c.y, c.y - yh), mX = Math.max(0, xl - c.x, c.x - xh);
+    // too quick for the shot (reverse sweep / scoop against pace): less time to set the bat
+    const mV = def.vMax ? Math.max(0, (plan.speed || 0) - def.vMax) / 10 : 0;
     const k = 1 + (this.cfg?.noise || 0) * 20;
-    const err = { x: gauss() * (0.06 * mY + 0.2 * mX) * k, y: gauss() * (0.25 * mY + 0.1 * mX) * k };
+    const err = { x: gauss() * (0.06 * mY + 0.2 * mX + 0.12 * mV) * k, y: gauss() * (0.25 * mY + 0.1 * mX + 0.12 * mV) * k };
     this.pred = { x: c.x, y: clamp(c.y, yl, yh), z: plan.cz };
     this.shotNoise = { x: (this.noise?.x || 0) + err.x, y: (this.noise?.y || 0) + err.y };
     this.bat.aimAt(this.pred, def.yaw, def, this.shotNoise);
@@ -348,7 +370,7 @@ export class Game {
     if ((this.state !== 'play' && this.state !== 'runup') || this.batHit || this.bat.started || this.bat.leaving) return false;
     this.bat.leave();
     this.leaving = true;
-    this.batterShot = 'leave';
+    this.batterShot = 'leave'; this.batterHands = 'normal';
     this.played = { dir: 'leave', power: false, name: 'leave', foot: this.batterFoot.mode, dirs: [] };
     this.emit('shot', { name: 'leave', foot: this.batterFoot.mode });
     return true;
@@ -529,8 +551,12 @@ export class Game {
     const ms = Math.round(this.effTiming() * 1000);
     const verdict = Math.abs(ms) < PERFECT_MS ? 'perfect' : ms < 0 ? 'early' : 'late';
     this.timingDone = true;
-    this.lastTiming = { ms, raw: Math.round((this.pressErr ?? 0) * 1000), verdict };
-    this.emit('timing', { ms, verdict });
+    // the direction the ball left the bat (deg: 0 = straight back past the bowler, + = leg side,
+    // +-180 = behind the keeper): timing aims the shot, so early goes squarer on the leg side,
+    // late goes squarer on the off side or finer
+    const dirDeg = Math.round((Math.atan2(-b.v.x, -b.v.z) * 180) / Math.PI);
+    this.lastTiming = { ms, raw: Math.round((this.pressErr ?? 0) * 1000), verdict, dirDeg, shot: this.batterShot };
+    this.emit('timing', { ms, verdict, dirDeg, shot: this.batterShot });
     const edge = classifyEdge(hit);
     this.lastEdge = edge;
     hit.edgeKind = edge ? edge.kind : null;
