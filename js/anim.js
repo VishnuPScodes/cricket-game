@@ -125,12 +125,96 @@ const BOWL = {
   spin: { TA: 0.55, v0: 1.2, v1: 3.2, v2: 1.5, bound: 0.05, stride: 0.38, side: -1.2, uB: 0.55, uF: 0.8, ff: -19.0, x0: 0.22, vF: 2.6 },
 };
 
+// ---- batter: shot styles (visual only) ----
+// Every shot reads as three body states: the backlift, contact (C) and the end of the follow-through (F).
+//  yaw  hip yaw (+ opens the hips to the bowler)      tw   shoulders relative to the hips (counter-rotation)
+//  lean spine lean the reach search prefers           wf   weight: 0 on the back foot .. 1 over the front foot
+//  drop extra crouch (m)                              knee back knee down towards the ground (0..1)
+//  roll spine side bend the reach search prefers      head extra head pitch (+ down, - up)
+//  eL/eR elbow pole directions [contact, finish] (root-local: +x bowler, +y up, +z off side)
+//  fin  finish, relative to the hips (root-local): hands H, bat direction toe (hands -> toe), face normal hint;
+//       absent = the bat keeps the physics path (its own follow-through)
+//  freeze: no follow-through, the bat stops just after contact and is held (blocks, dabs); give: soft hands (m)
+//  hold seconds the finish is held before relaxing.  rev: the hands swap on the handle (reverse sweep)
+const BS_STANCE = { yaw: 0.08, tw: 0.06, lean: 0.36, wf: 0.48, drop: 0, knee: 0, roll: 0, head: 0 };
+const BS_BACKLIFT = { yaw: 0.0, tw: -0.1, lean: 0.34, wf: 0.42, drop: 0.02, knee: 0, roll: 0, head: 0 };
+const BS_RELAX = { yaw: 0.4, tw: 0.1, lean: 0.14, wf: 0.5, drop: -0.05, knee: 0, roll: 0, head: 0 };
+const E_DRIVE = { eL: [[1, 0.7, 0.1], [0.3, 1, -0.6]], eR: [[-0.3, -1, 0.3], [0.6, -0.4, 0.8]] };
+const E_FLAT = { eL: [[0.6, -0.3, 0.6], [0.1, -0.2, -1]], eR: [[-0.6, -1, 0.1], [0.2, -1, 0.4]] };
+const BAT_STYLE = {
+  'straight drive': { ...E_DRIVE, C: { yaw: 0.28, tw: 0.08, lean: 0.48, wf: 0.75, drop: 0.03 }, F: { yaw: 0.6, tw: 0.3, lean: 0.4, wf: 0.85, drop: 0.02 },
+    fin: { H: [0.18, 0.95, -0.08], toe: [-0.45, 0.35, -0.82], face: [0.3, 1, 0.3] }, hold: 0.75 },
+  'cover drive': { ...E_DRIVE, C: { yaw: -0.06, tw: -0.18, lean: 0.5, wf: 0.78, drop: 0.04, roll: 0.1 }, F: { yaw: 0.3, tw: 0.15, lean: 0.42, wf: 0.85, drop: 0.03 },
+    fin: { H: [0.12, 0.92, 0.05], toe: [-0.55, 0.3, -0.75], face: [0.4, 1, 0.5] }, hold: 0.75 },
+  'on drive': { ...E_DRIVE, C: { yaw: 0.55, tw: 0.2, lean: 0.46, wf: 0.75, drop: 0.03 }, F: { yaw: 0.85, tw: 0.4, lean: 0.38, wf: 0.85 },
+    fin: { H: [0.15, 0.95, -0.2], toe: [-0.3, 0.35, -0.9], face: [0.2, 1, 0] }, hold: 0.7 },
+  'inside-out': { ...E_DRIVE, C: { yaw: -0.05, tw: -0.22, lean: 0.48, wf: 0.7, drop: 0.02 }, F: { yaw: 0.35, tw: 0.2, lean: 0.25, wf: 0.8 },
+    fin: { H: [0.15, 1.08, 0.08], toe: [-0.6, 0.45, -0.65], face: [0.4, 1, 0.5] }, hold: 0.8 },
+  'leg glance': { eL: [[1, 0.4, 0.3], [1, 0.3, 0]], eR: [[-0.4, -1, 0.3], [-0.3, -1, 0.2]], C: { yaw: 0.35, tw: 0.25, lean: 0.5, wf: 0.7 }, F: { yaw: 0.45, tw: 0.3, lean: 0.48, wf: 0.72 },
+    freeze: 0.25, give: 0.02, hold: 0.55 },
+  'forward defence': { eL: [[1, 0.6, 0.2], [1, 0.6, 0.2]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], C: { yaw: 0.12, tw: 0.0, lean: 0.62, wf: 0.78, drop: 0.05 }, F: { yaw: 0.12, tw: 0.0, lean: 0.62, wf: 0.78, drop: 0.05 },
+    freeze: 0.1, give: 0.04, hold: 0.45 },
+  'back defence': { eL: [[1, 0.8, 0.1], [1, 0.8, 0.1]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], C: { yaw: 0.25, tw: 0.0, lean: 0.25, wf: 0.25, drop: -0.04 }, F: { yaw: 0.25, tw: 0.0, lean: 0.25, wf: 0.25, drop: -0.04 },
+    freeze: 0.1, give: 0.04, hold: 0.45 },
+  'square cut': { ...E_FLAT, C: { yaw: 0.15, tw: -0.3, lean: 0.32, wf: 0.3, drop: 0.02, roll: 0.15 }, F: { yaw: 0.45, tw: 0.25, lean: 0.25, wf: 0.4 },
+    fin: { H: [0.25, 0.42, 0.28], toe: [-0.25, -0.2, -0.95], face: [0, -1, 0.2] }, hold: 0.6 },
+  'late cut': { ...E_FLAT, C: { yaw: 0.05, tw: -0.4, lean: 0.4, wf: 0.3, drop: 0.04, roll: 0.15 }, F: { yaw: 0.05, tw: -0.4, lean: 0.42, wf: 0.32, drop: 0.05 },
+    freeze: 0.3, give: 0.02, hold: 0.5 },
+  'upper cut': { eL: [[0.6, -0.2, 0.6], [0.4, 0.6, 0.6]], eR: [[-0.6, -1, 0.1], [-0.4, -1, 0.3]], C: { yaw: 0.2, tw: -0.25, lean: 0.05, wf: 0.3, drop: -0.03, roll: 0.15 }, F: { yaw: 0.35, tw: -0.05, lean: 0.0, wf: 0.32, drop: -0.04, head: -0.2 },
+    fin: { H: [0.05, 0.85, 0.45], toe: [-0.3, 0.35, 0.9], face: [0.2, 1, -0.3] }, hold: 0.6 },
+  pull: { ...E_FLAT, C: { yaw: 0.95, tw: 0.35, lean: 0.2, wf: 0.3, drop: 0.0 }, F: { yaw: 1.35, tw: 0.55, lean: 0.18, wf: 0.4 },
+    fin: { H: [-0.12, 0.5, -0.32], toe: [-0.75, 0.0, -0.4], face: [0, -1, 0.3] }, hold: 0.6 },
+  hook: { ...E_FLAT, C: { yaw: 1.05, tw: 0.45, lean: 0.05, wf: 0.28, drop: -0.03, roll: -0.1 }, F: { yaw: 1.5, tw: 0.6, lean: 0.02, wf: 0.35, head: -0.15 },
+    fin: { H: [-0.1, 0.82, -0.3], toe: [-0.45, 0.25, -0.85], face: [0, -1, 0.2] }, hold: 0.6 },
+  sweep: { eL: [[0.6, -0.4, 0.5], [0.1, -0.3, -1]], eR: [[-0.4, -1, 0.2], [0.2, -1, 0.3]], C: { yaw: 0.5, tw: 0.25, lean: 0.6, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: 0.8, tw: 0.5, lean: 0.55, wf: 0.66, drop: 0.05, knee: 1 },
+    fin: { H: [0.05, 0.12, -0.38], toe: [-0.7, -0.05, -0.6], face: [0, -1, 0.3] }, hold: 0.6 },
+  'slog sweep': { eL: [[0.6, -0.4, 0.5], [0.2, 0.8, -0.6]], eR: [[-0.4, -1, 0.2], [0.4, -0.6, 0.6]], C: { yaw: 0.6, tw: 0.3, lean: 0.55, wf: 0.66, drop: 0.04, knee: 1 }, F: { yaw: 1.1, tw: 0.6, lean: 0.35, wf: 0.62, drop: 0.02, knee: 0.9 },
+    fin: { H: [0.0, 0.9, -0.25], toe: [-0.55, 0.55, 0.3], face: [0, 0.3, -1] }, hold: 0.75 },
+  'reverse sweep': { rev: true, eL: [[0.5, -1, 0.2], [0.4, -1, 0.5]], eR: [[0.2, -0.4, -1], [0.1, -0.3, -1]], C: { yaw: 0.2, tw: -0.3, lean: 0.6, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: -0.05, tw: -0.55, lean: 0.55, wf: 0.66, drop: 0.05, knee: 1 },
+    fin: { H: [0.12, 0.18, 0.38], toe: [-0.5, 0.0, 0.85], face: [0, -1, -0.3] }, hold: 0.6 },
+  scoop: { eL: [[0.6, -1, 0.3], [0.6, -0.6, 0.6]], eR: [[-0.2, -1, 0.3], [-0.2, -1, 0.3]], C: { yaw: 0.2, tw: 0.05, lean: 0.4, wf: 0.6, drop: 0.24, knee: 0.35 }, F: { yaw: 0.2, tw: 0.05, lean: 0.25, wf: 0.58, drop: 0.24, knee: 0.35, head: -0.3 },
+    fin: { H: [0.32, 0.55, 0.05], toe: [0.75, 0.55, -0.1], face: [-0.3, 1, 0] }, hold: 0.6 },
+};
+function batStyle(name) {
+  if (BAT_STYLE[name]) return BAT_STYLE[name];
+  if (/reverse|switch/.test(name)) return BAT_STYLE['reverse sweep'];
+  if (/slog/.test(name)) return BAT_STYLE['slog sweep'];
+  if (/sweep/.test(name)) return BAT_STYLE.sweep;
+  if (/scoop|ramp|paddle|dilscoop/.test(name)) return BAT_STYLE.scoop;
+  if (/upper/.test(name)) return BAT_STYLE['upper cut'];
+  if (/late|glide|dab/.test(name)) return BAT_STYLE['late cut'];
+  if (/cut/.test(name)) return BAT_STYLE['square cut'];
+  if (/hook/.test(name)) return BAT_STYLE.hook;
+  if (/pull/.test(name)) return BAT_STYLE.pull;
+  if (/glance|flick|clip/.test(name)) return BAT_STYLE['leg glance'];
+  if (/back.*def|block/.test(name)) return BAT_STYLE['back defence'];
+  if (/defen/.test(name)) return BAT_STYLE['forward defence'];
+  if (/inside/.test(name)) return BAT_STYLE['inside-out'];
+  if (/cover|off drive/.test(name)) return BAT_STYLE['cover drive'];
+  if (/on drive|lofted on/.test(name)) return BAT_STYLE['on drive'];
+  return BAT_STYLE['straight drive'];
+}
+const lerp3 = (a, b, k, out) => { out[0] = lerp(a[0], b[0], k); out[1] = lerp(a[1], b[1], k); out[2] = lerp(a[2], b[2], k); return out; };
+// up-and-down bump over u in [a, b] (foot lifts while it steps)
+const hump = (u, a, b) => (u > a && u < b ? Math.sin(Math.PI * (u - a) / (b - a)) : 0);
+// progress of a step window: 0 before a, 1 after b, eased in between
+const win = (u, a, b) => smooth((u - a) / (b - a));
+const BS_LEAVE = { yaw: -0.15, tw: -0.2, lean: 0.18, wf: 0.4, drop: -0.03, roll: -0.12 };
+const INERT = ['hipX', 'hipY', 'hipZ', 'hipYaw', 'hipRoll', 'hipPitch', 'twist', 'footYawR', 'footPitchR', 'footYawL'];
+const QI = new THREE.Quaternion();
+const FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const V3 = () => new THREE.Vector3();
+
 export class Animator {
   constructor(S) {
     this.S = S;
     this.prevState = null;
     this.relT = 0;
     this.lean = 0.3; this.roll = 0;
+    if (typeof window !== "undefined") window.__batAnimDebug = this; // TEMP
+    this.bt = { v: {}, ft: {}, fw: V(), bw: V(), fo: V(), bo: V(), io: {}, ip: {}, ho: V(), qo: new THREE.Quaternion(),
+      eL: [0, 0, 0], eR: [0, 0, 0], sL: V(), sR: V(), sc: V(),
+      lf: V(), lb: V(), lh: V(), lq: new THREE.Quaternion(), ls: V(), sr: {}, hs: [0, 0], q0: new THREE.Quaternion(), eu: new THREE.Euler() };
     this.bowl = { cyc: 0, ftW: null };
     this.fs = S.fielders.map(() => ({ px: null, pz: 0, v: 0, phase: Math.random() * 6, yaw: 0, crouch: 0 }));
     this.ns = { px: null, pz: 0, phase: 0 };
@@ -138,7 +222,7 @@ export class Animator {
     this.bw = { fl: V(), fr: V(), hl: V(), hr: V(), kl: V(), kr: V(), e1: V(), e2: V() };
     this.time = 0;
     this.vbat = { H: V(), Hs: V(), Hb: V(), Hf: V(), Y: V(), qF: new THREE.Quaternion(), q: new THREE.Quaternion(), qS: new THREE.Quaternion(),
-      qB: new THREE.Quaternion(), qP: new THREE.Quaternion(), m: new THREE.Matrix4(), one: new THREE.Vector3(1, 1, 1) };
+      qB: new THREE.Quaternion(), qG: new THREE.Quaternion(), qP: new THREE.Quaternion(), m: new THREE.Matrix4(), one: new THREE.Vector3(1, 1, 1) };
   }
 
   update(g, dt) {
@@ -166,45 +250,181 @@ export class Animator {
   }
 
   // ---------------- batsman ----------------
+  // Built from the game state every frame (pure visuals):
+  //  - feet: game.batterFoot (they really move there and the pads follow them); a foot lifts while it
+  //    steps, a dance down the pitch is shown as two chasse steps, and planted feet never slide
+  //  - bat: its own stance, trigger and backlift before the swing; exactly the physics bat from PHI_BLEND
+  //    through contact; then the shot's own finish (BAT_STYLE), a hold, and a relax back to neutral
+  //  - hips, shoulders and weight: BAT_STYLE, blended backlift -> contact -> finish by the swing angle
+  //  - arms: two-bone IK to the handle; the spine bends (a small search) so both hands reach it
+  // Discrete changes (a new ball, a shot re-chosen mid-swing) are inertialised: the old pose decays
+  // smoothly into the new one instead of popping.
   batsman(g, dt) {
-    const ch = this.S.batsman, bat = g.bat, pose = bat.cur, body = g.body, t = this.tmp;
-    const s = clamp((bat.phi - PHI_BACK) / (PHI_END - PHI_BACK), 0, 1);
-    const released = g.state !== 'runup' && g.state !== 'menu';
-    // Footwork comes from the game (g.batterFoot: the feet really move there, the pads follow
-    // them). Root-local coordinates: +x = towards the bowler, +z = off side.
-    const bf = g.batterFoot;
-    const toLocal = (f) => [body.z - f.z, f.x - body.x];
-    const [fLx, fLz] = bf ? toLocal(bf.front) : [lerp(0.22, 0.6, released ? smooth((this.relT - 0.04) / 0.26) : 0), 0.08];
-    const mode = bf?.mode || 'none';
-    const k = clamp((fLx - 0.22) / 0.5, 0, 1);              // how far the front foot has strided
-    const kb = mode === 'back' ? clamp((-0.97 - bf.back.z) / 0.5, 0, 1) : 0; // weight back
-    const fMove = bf ? Math.hypot(bf.frontT.x - bf.front.x, bf.frontT.z - bf.front.z) : 0;
+    const ch = this.S.batsman, bat = g.bat, pose = bat.cur, body = g.body, t = this.tmp, B = this.bt;
     const shotName = g.batterShot || '';
-    const sweep = shotName === 'sweep' ? smooth(k * 1.3) : 0;  // down on the back knee
-    // leave: bat lifted high over the shoulder, well out of the line
-    this.leaveK = g.leaving ? Math.min(1, (this.leaveK || 0) + dt / 0.18) : 0;
+    const released = g.state !== 'runup' && g.state !== 'menu';
+    // before a shot is chosen the body gets ready for the footwork the batter has picked
+    const st = shotName && shotName !== 'leave' ? batStyle(shotName)
+      : BAT_STYLE[g.batterFoot.mode === 'back' ? 'back defence' : 'forward defence'];
+    const now = this.relT;
+    // what was rendered last frame (the Presenter may have posed the batter since): the source for inertialising
+    B.lf.copy(ch.L.L.foot.position); B.lb.copy(ch.L.R.foot.position);
+    this.S.bat.matrix.decompose(B.lh, B.lq, B.ls);
+    // ---- per-ball clocks ----
+    let jump = false;
+    if (g.state !== B.state) {
+      if (g.state === 'runup' || g.state === 'menu') { B.tS = null; B.tL = null; B.tF = null; B.ft = {}; jump = B.state != null; }
+      B.state = g.state;
+    }
+    if (shotName !== B.shot) { if (shotName && released) jump = true; B.shot = shotName; }
+    if (bat.started && bat.phi < (B.phi ?? -9) - 0.3) jump = true;          // a combination shot restarted the swing
+    B.phi = bat.started ? bat.phi : -9;
+    if (bat.started && bat.swinging) B.tS = now - Math.max(0, bat.t);       // when the swing began (kept after it stops)
+    else if (!bat.started) B.tS = null;
+    if (g.leaving) { if (B.tL == null) B.tL = now; } else B.tL = null;
+    const edgy = (g.lastEdge && g.batHit) || g.lastTiming?.verdict === 'missed';
+    if (edgy) { if (B.tF == null) B.tF = now; } else B.tF = null;
+    // ---- phases ----
+    const tr = this.toRelease(g);
+    const trig = g.state === 'menu' ? 0 : g.state === 'runup' ? smooth((0.5 - tr) / 0.3) : 1;   // trigger as the bowler gathers
+    const lift = g.state === 'menu' ? 0 : g.state === 'runup' ? smooth((0.4 - tr) / 0.32) : 1;  // backlift
+    const phiT = bat.phiT;
+    const pc = bat.started ? smooth((bat.phi - PHI_BACK) / (phiT - PHI_BACK)) : 0;          // towards contact
+    // The physics bat whips through contact in a few milliseconds, so the follow-through runs on its own
+    // clock: seconds since the bat passed just beyond contact (from the swing clock, so it scrubs exactly)
+    let tFt = -1;
+    if (bat.started && B.tS != null) {
+      const key = phiT + '|' + bat.drive + '|' + bat.omegaMax;
+      if (B.ttcKey !== key) { B.ttcKey = key; B.ttcX = bat.timeToContact(phiT + 0.25, bat.drive); }
+      tFt = now - B.tS - B.ttcX;
+      if (bat.phi < phiT + 0.25) tFt = Math.min(tFt, -1e-3);
+    }
+    const ftU = clamp(tFt / 0.42, 0, 1);
+    const ftE = 1 - (1 - ftU) ** 3;                                                          // ease-out
+    const pf = bat.started ? Math.max(ftE, 0.25 * smooth((bat.phi - phiT) / 0.6)) : 0;      // towards the finish
+    this.leaveK = g.leaving ? Math.min(1, (this.leaveK || 0) + dt / 0.2) : 0;
     const lv = smooth(this.leaveK);
-    const trig = g.state === 'runup' ? smooth((0.45 - this.toRelease(g)) / 0.3) : 1; // trigger movement
-    // ---- visual bat pose ----
-    // Before the swing the physics bat is not collidable, so we show a real stance (bat grounded
-    // behind the back foot, hands at the waist) and backlift (hands by the back hip, toe up and back).
-    // Once the swing starts, the visual bat blends into the physics bat and matches it exactly
-    // well before the contact zone, so what you see hitting the ball is the simulated bat.
-    const vb = this.vbat;
+    const tEnd = B.tS != null ? B.tS + (B.ttcX ?? 0.1) + 0.42 + (st.hold ?? 0.6) : B.tL != null ? B.tL + 1.1 : null;
+    const rl = tEnd == null ? 0 : smooth((now - tEnd) / 0.9);                                // relax
+    const aF = B.tF == null ? 9 : now - B.tF;
+    const fl = smooth(aF / 0.07) * (1 - smooth((aF - 0.12) / 0.5));                           // flinch
+    // ---- feet ----
+    const bf = g.batterFoot;
+    const step = (k) => {
+      const cur = bf[k], T = bf[k + 'T'];
+      let s = B.ft[k];
+      if (!s || Math.hypot(s.tx - T.x, s.tz - T.z) > 0.01) s = B.ft[k] = { sx: cur.x, sz: cur.z, tx: T.x, tz: T.z };
+      s.tot = Math.hypot(s.tx - s.sx, s.tz - s.sz);
+      s.u = s.tot > 0.03 ? clamp(1 - Math.hypot(T.x - cur.x, T.z - cur.z) / s.tot, 0, 1) : 1;
+      return s;
+    };
+    const sF = step('front'), sB = step('back');
+    // body values: stance -> backlift -> contact -> finish (-> leave) -> relax. The weight, lean and crouch
+    // arrive with the footwork (head over the front knee as the stride lands), so the head stays still
+    // while the bat comes down; the hips and shoulders turn with the swing itself.
+    const sMove = released && bf.mode !== 'none' ? (bf.mode === 'back' ? (sB.tot > 0.05 ? sB.u : 1) : (sF.tot > 0.05 ? sF.u : 1)) : 0;
+    const pSet = Math.max(pc, smooth(sMove));
+    const V = B.v;
+    for (const key in BS_STANCE) {
+      const d = BS_STANCE[key];
+      let v = lerp(d, BS_BACKLIFT[key], lift);
+      v = lerp(v, st.C[key] ?? d, key === 'yaw' || key === 'tw' ? pc : pSet);
+      v = lerp(v, st.F[key] ?? st.C[key] ?? d, pf);
+      v = lerp(v, BS_LEAVE[key] ?? d, lv);
+      V[key] = lerp(v, BS_RELAX[key], rl);
+    }
+    const F = B.fw, Bk = B.bw;
+    F.set(bf.front.x, 0, bf.front.z); Bk.set(bf.back.x, 0, bf.back.z);
+    let liftF = 0, liftB = 0;
+    if (bf.mode === 'down' && sF.tot > 0.3) {
+      // dancing down the pitch: two quick chasse steps (front foot leads, back foot closes up behind it)
+      const u = 0.5 * (sF.u + sB.u);
+      const uf = 0.5 * win(u, 0, 0.3) + 0.5 * win(u, 0.5, 0.8), ub = 0.5 * win(u, 0.2, 0.5) + 0.5 * win(u, 0.7, 1);
+      F.set(lerp(sF.sx, sF.tx, uf), 0, lerp(sF.sz, sF.tz, uf));
+      Bk.set(lerp(sB.sx, sB.tx, ub), 0, lerp(sB.sz, sB.tz, ub));
+      liftF = 0.07 * (hump(u, 0, 0.3) + hump(u, 0.5, 0.8));
+      liftB = 0.06 * (hump(u, 0.2, 0.5) + hump(u, 0.7, 1));
+    } else {
+      if (sF.tot > 0.05) liftF = Math.min(0.11, 0.05 + 0.06 * sF.tot) * hump(sF.u, 0, 1);
+      if (sB.tot > 0.05) liftB = Math.min(0.08, 0.04 + 0.05 * sB.tot) * hump(sB.u, 0, 1);
+    }
+    // feet snapped back to the stance for a new ball walk back instead of teleporting
+    if (jump) {
+      B.fo.set(B.lf.x - F.x, 0, B.lf.z - F.z); B.bo.set(B.lb.x - Bk.x, 0, B.lb.z - Bk.z);
+      if (B.fo.length() > 1.2 || B.bo.length() > 1.2) { B.fo.set(0, 0, 0); B.bo.set(0, 0, 0); }  // walked/ran off: no slide
+    }
+    const kIn = Math.exp(-dt * 7);
+    B.fo.multiplyScalar(kIn); B.bo.multiplyScalar(kIn);
+    F.add(B.fo); Bk.add(B.bo);
+    liftF += Math.min(0.06, B.fo.length() * 0.3); liftB += Math.min(0.06, B.bo.length() * 0.3);
     const bx = body.x, bz = body.z;
-    const lift = g.state === 'menu' ? 0 : g.state === 'runup' ? smooth((0.5 - this.toRelease(g)) / 0.35) : 1;
-    // Stance: hands rest against the front thigh, handle leaning towards the bowler, toe grounded
-    // just outside the back foot's toe, face square down the pitch.
-    vb.Hs.set(bx + 0.27, 0.875, bz - 0.1);
+    const fL = [bz - F.z, 0, F.x - bx], bL = [bz - Bk.z, 0, Bk.x - bx];   // root-local: +x bowler, +z off side
+    // trigger: the back foot goes back and across, the front foot presses forward a touch
+    const kTB = sB.tot > 0.05 ? 1 - sB.u : 1, kTF = sF.tot > 0.05 ? 1 - sF.u : 1;
+    bL[0] -= 0.03 * trig * kTB; bL[2] += 0.05 * trig * kTB;
+    fL[0] += 0.03 * trig * kTF; fL[2] += 0.03 * trig * kTF;
+    liftB += 0.03 * hump(trig, 0.02, 0.98) * kTB; liftF += 0.025 * hump(trig, 0.02, 0.98) * kTF;
+    const k = clamp((fL[0] - bL[0] - 0.47) / 0.5, 0, 1);                       // how far the front foot strode
+    const kb = bf.mode === 'back' ? clamp((-0.97 - bf.back.z) / 0.5, 0, 1) : 0; // back in the crease
+    // back heel lifts as the weight goes forward (and the back foot is on its toes for a kneeling shot)
+    const heel = Math.max(clamp((V.wf - 0.6) / 0.2, 0, 1) * (0.5 + 0.5 * k), V.knee, 0.6 * pf * clamp((V.yaw - 0.6) / 0.6, 0, 1));
+    fL[1] = 0.08 + liftF; bL[1] = 0.08 + liftB + 0.05 * heel;
+    // ---- hips and trunk: weight shift between the feet, counter-rotated shoulders ----
+    const p = {
+      x: bx, z: bz, yaw: Math.PI / 2,
+      // (the hips stay between the feet; the head gets over the front knee through the spine lean)
+      hipX: lerp(bL[0], fL[0], 0.25 + 0.4 * V.wf) + 0.06, hipZ: lerp(bL[2], fL[2], 0.25 + 0.4 * V.wf) - 0.1,
+      hipY: 0.865 - 0.025 * trig - 0.08 * k + 0.03 * kb - V.drop - 0.3 * V.knee - 0.02 * fl,
+      hipYaw: V.yaw, hipRoll: -0.06 * k, hipPitch: 0.2 - 0.08 * k + 0.12 * V.knee,
+      twist: V.tw,
+      footR: bL, footL: fL,
+      footYawR: 0.05 + 0.4 * kb + 0.6 * heel * clamp(V.yaw / 0.8, 0.3, 1.2),
+      footPitchR: -0.65 * heel,
+      footYawL: 0.35 + 0.15 * k - 0.3 * kb + 0.35 * clamp(V.yaw - 0.6, 0, 1) * (1 - V.knee),
+      footPitchL: -0.25 * clamp(V.yaw - 0.9, 0, 0.6) * (1 - V.wf),
+      // knees over the toes (towards point); for a kneeling shot the back knee drops to the ground
+      kneeL: [0.55 + 0.3 * V.knee, 0.1 * V.knee, 1], kneeR: [lerp(-0.05, 0.35, V.knee), -0.9 * V.knee, lerp(1, 0.5, V.knee)],
+    };
+    for (const key of INERT) {
+      const o = B.io;
+      if (jump && B.ip[key] != null) o[key] = B.ip[key] - p[key];
+      o[key] = (o[key] || 0) * Math.exp(-dt * (bat.started ? 30 : 8));
+      p[key] += o[key];
+    }
+    // no knee hyperextension: lower the hips until both legs reach their feet with a soft knee
+    const legGuard = () => {
+      for (let it = 0; it < 3; it++) {
+        ch.setFK({ ...p, lean: 0, roll: 0 });
+        let ex = 0;
+        for (const s of ['L', 'R']) {
+          ch.mk['h' + s].getWorldPosition(t.a);
+          ch.root.localToWorld(t.b.fromArray(p['foot' + s]));
+          ex = Math.max(ex, t.a.distanceTo(t.b) - 0.885);
+        }
+        if (ex <= 0.002) break;
+        p.hipY -= ex * 1.2;
+      }
+    };
+    legGuard();
+    for (const key of INERT) B.ip[key] = p[key];
+    // ---- visual bat ----
+    const vb = this.vbat;
+    const L2W = (l, out) => out.set(bx + l[2], l[1], bz - l[0]);             // root-local point -> world
+    const D2W = (l, out) => out.set(l[2], l[1], -l[0]);                      // root-local direction -> world
+    const hipW = L2W([p.hipX, p.hipY, p.hipZ], t.e);
+    // stance: hands against the front thigh, handle leaning towards the bowler, toe grounded behind the back toe
+    vb.Hs.set(bx + 0.27 + 0.03 * trig, 0.875 - 0.02 * trig, bz - 0.1);
     batBasis(vb.qS, t.a.set(bx + 0.34, 0.02, bz + 0.17).sub(vb.Hs), t.b.set(0.1, 0, -1));
-    // Backlift: hands at the hip, just behind the back hip; toe up towards second slip, face open.
-    vb.Hb.set(bx + 0.25, 0.98, bz + 0.12);
-    batBasis(vb.qB, t.a.set(0.18, 0.72, 0.67), t.b.set(0.85, -0.35, -0.15));
+    // backlift: high and straight, hands up by the back shoulder, toe pointing up, face open towards gully
+    // (it rides with the hips, so the hands stay with the body as the feet move)
+    vb.Hb.copy(hipW).add(D2W([-0.22, 0.36, 0.25], t.a));
+    batBasis(vb.qB, t.a.set(0.18, 0.82, 0.55), t.b.set(0.75, -0.1, 0.6));
     vb.H.lerpVectors(vb.Hs, vb.Hb, lift);
     vb.q.slerpQuaternions(vb.qS, vb.qB, lift);
     if (lv > 0) {
-      vb.Hf.set(bx + 0.05, 1.62, bz + 0.05);
-      batBasis(vb.qF, t.a.set(0.1, 0.75, 0.65), t.b.set(0.9, 0.2, 0.1));
+      // leave: bat lifted high over the shoulder, arms up and out of the line
+      vb.Hf.set(bx - 0.02, 1.74, bz + 0.1);
+      batBasis(vb.qF, t.a.set(0.12, 0.8, 0.6), t.b.set(0.9, 0.2, 0.1));
       vb.H.lerp(vb.Hf, lv);
       vb.q.slerp(vb.qF, lv);
     }
@@ -215,79 +435,109 @@ export class Animator {
       vb.H.lerp(t.d.set(pose.H.x, pose.H.y, pose.H.z), w);
       vb.q.slerp(vb.qP, w);
     }
-    // Follow-through: once the bat is past the contact zone, finish high over the front shoulder.
-    const wf = bat.started ? smooth((bat.phi - 0.45) / (PHI_END + 0.1 - 0.45)) : 0;
-    if (wf > 0) {
-      const yaw = bat.shotYaw * 0.6;
-      const c = Math.cos(yaw), sn = Math.sin(yaw);
-      const rot = (x, z) => [x * c + z * sn, -x * sn + z * c];
-      const [hx0, hz0] = rot(0.12, -0.3);
-      // cuts finish low and wide on the off side; pulls/hooks/sweeps round the body
-      const low = shotName.includes('cut') ? 0.4 : sweep > 0 ? 0.7 : 0;
-      vb.Hf.set(bx + hx0, 1.5 + 0.12 * g.shot - low, bz + hz0);
-      const [ux, uz] = rot(-0.25, 0.85);
-      batBasis(vb.qF, t.a.set(ux, 0.45 + 0.15 * g.shot, uz), t.b.set(0.2, -1, -0.3));
-      vb.H.lerp(vb.Hf, wf);
-      vb.q.slerp(vb.qF, wf);
-    }
-    this.S.bat.matrix.compose(vb.H, vb.q, vb.one);
-    // hands wrap the handle: top (left) glove just under the knob, bottom (right) glove touching it
-    const Y = vb.Y.set(0, 1, 0).applyQuaternion(vb.q);
-    const H = vb.H;
-    const top = t.c.copy(H).addScaledVector(Y, -0.06);
-    const bot = t.d.copy(H).addScaledVector(Y, -0.155);
-    // Front-foot stride towards the line of the ball (root-local: +x = towards the bowler, +z = off side).
-    const ft = wf; // follow-through amount
-    const p = {
-      x: body.x, z: body.z, yaw: Math.PI / 2,
-      // knees flexed in the stance; the front knee bends further into the stride
-      // athletic stance: hips flexed and pushed back, chest over the knees, weight on the balls of the feet
-      hipY: 0.835 - 0.02 * trig - 0.1 * k + 0.03 * ft - 0.03 * kb - 0.32 * sweep,
-      hipX: 0.04 + 0.45 * (fLx - 0.22) - 0.12 * kb, hipZ: -0.03 + 0.05 * k + 0.4 * (fLz - 0.08) * k,
-      hipYaw: 0.08 + 0.5 * s, hipRoll: -0.06 * k, hipPitch: 0.2 - 0.08 * k,
-      twist: 0.06 + 0.3 * s,
-      // trigger: back foot moves a little back and across
-      // (the back foot is the root's anchor: it moves with the footwork, see g.body)
-      footR: [-0.25 + 0.03 * trig * (1 - kb), 0.08 + 0.05 * ft + 0.06 * sweep, 0.06 + 0.04 * trig * (1 - kb)],
-      footYawR: 0.05 + 0.5 * ft + 0.4 * kb, footPitchR: -0.55 * Math.max(ft, sweep * 1.2),
-      footL: [fLx, 0.08 + clamp(fMove * 0.5, 0, 0.1), fLz], footYawL: 0.35 + 0.15 * k - 0.3 * kb,
-      // knees point over the toes (towards point), not splayed
-      kneeL: [0.45, 0, 1], kneeR: [-0.05 + 0.6 * sweep, -0.8 * sweep, 1],
-      handL: top, handR: bot, gripQ: vb.q,
-      // top-hand elbow points at the bowler and stays high through the shot; bottom elbow tucked in
-      elbowL: [1, lerp(-0.4, 0.5, Math.max(lift, w)), 0.35], elbowR: [-0.35, -1, lerp(0.25, -0.2, lift)],
-    };
-    // Bend the spine so both hands can reach the bat (small grid search, then smoothed).
-    ch.setFK({ ...p, lean: 0, roll: 0 });
-    const mid = t.e.addVectors(top, bot).multiplyScalar(0.5);
-    let best = Infinity, bl = this.lean, br = this.roll;
-    const sL = V(), sR = V(), sc = V();
-    for (let i = 0; i <= 12; i++) {
-      const lean = -0.1 + i * 0.08;
-      for (let j = 0; j <= 10; j++) {
-        const roll = -0.5 + j * 0.1;
-        ch.spine.rotation.x = lean; ch.spine.rotation.z = roll;
-        ch.spine.updateMatrixWorld(true);
-        ch.mk.sL.getWorldPosition(sL); ch.mk.sR.getWorldPosition(sR);
-        sc.addVectors(sL, sR).multiplyScalar(0.5);
-        const dL = sL.distanceTo(top), dR = sR.distanceTo(bot), dC = sc.distanceTo(mid);
-        const cost = 12 * Math.max(0, dL - 0.53) ** 2 + 12 * Math.max(0, dR - 0.53) ** 2
-          + 0.6 * (dC - 0.38) ** 2 + 0.04 * (lean - 0.36) ** 2 + 0.03 * roll * roll;
-        if (cost < best) { best = cost; bl = lean; br = roll; }
+    let wfin = 0;
+    if (bat.started && st.freeze) {
+      // blocks and dabs: the bat stops just after contact and is held there, the hands giving a little
+      wfin = smooth((bat.phi - phiT - 0.03) / st.freeze);
+      if (wfin > 0) {
+        const hp = bat.poseAt(phiT + 0.1);
+        vb.m.makeBasis(t.a.set(hp.X.x, hp.X.y, hp.X.z), t.b.set(hp.Y.x, hp.Y.y, hp.Y.z), t.c.set(hp.Z.x, hp.Z.y, hp.Z.z));
+        vb.qF.setFromRotationMatrix(vb.m);
+        vb.Hf.set(hp.H.x, hp.H.y, hp.H.z).addScaledVector(t.c, -(st.give || 0));
+        vb.H.lerp(vb.Hf, wfin);
+        vb.q.slerp(vb.qF, wfin);
+      }
+    } else if (bat.started && st.fin) {
+      // the shot's own finish (high over the shoulder for drives, round the body for pulls, ...)
+      wfin = ftE;
+      if (wfin > 0) {
+        const f = st.fin;
+        vb.Hf.copy(hipW).add(D2W(f.H, t.a));
+        batBasis(vb.qF, D2W(f.toe, t.b), D2W(f.face, t.c));
+        vb.H.lerp(vb.Hf, wfin);
+        vb.q.slerp(vb.qF, wfin);
       }
     }
+    if (rl > 0) {
+      // relaxed: bat held in front, toe down by the front foot, face to the bowler
+      vb.Hf.copy(hipW).add(D2W([0.3, 0.02, 0.14], t.a));
+      batBasis(vb.qF, D2W([0.28, -1, 0.12], t.b), D2W([1, 0, 0.15], t.c));
+      vb.H.lerp(vb.Hf, rl);
+      vb.q.slerp(vb.qF, rl);
+    }
+    // inertialise discrete changes (new ball, shot re-chosen)
+    if (jump && B.lh.distanceTo(vb.H) < 1.5) { B.ho.subVectors(B.lh, vb.H); B.qo.copy(B.lq).multiply(B.q0.copy(vb.q).invert()); }
+    const kq = 1 - Math.exp(-dt * (bat.started ? 30 : 8));
+    B.ho.multiplyScalar(1 - kq); B.qo.slerp(QI, kq);
+    vb.H.add(B.ho); vb.q.premultiply(B.qo);
+    this.S.bat.matrix.compose(vb.H, vb.q, vb.one);
+    // ---- hands on the handle: top (left) glove just under the knob, bottom (right) glove below it.
+    // Reverse sweep: the hands swap over on the handle during the downswing.
+    const rev = (st.rev || g.batterHands === 'reversed') && bat.started && !g.leaving ? smooth(pc * 2.5) : 0;
+    const Y = vb.Y.set(0, 1, 0).applyQuaternion(vb.q);
+    const top = t.c.copy(vb.H).addScaledVector(Y, -lerp(0.06, 0.155, rev));
+    const bot = t.d.copy(vb.H).addScaledVector(Y, -lerp(0.155, 0.06, rev));
+    if (rev > 0.5) vb.qG.copy(vb.q).multiply(FLIP_Y); else vb.qG.copy(vb.q);
+    // elbows: top elbow high and pointing at the bowler for vertical-bat shots, both tucked for cross-bat shots
+    const eL = lerp3(lerp3([1, -0.4, 0.35], [1, 0.5, 0.35], lift, B.eL), (st.eL || E_DRIVE.eL)[0], pc, B.eL);
+    lerp3(eL, (st.eL || E_DRIVE.eL)[1], wfin, eL); lerp3(eL, [0.9, 0.6, 0], lv, eL); lerp3(eL, [1, -0.6, 0.3], rl, eL);
+    const eR = lerp3(lerp3([-0.35, -1, 0.25], [-0.35, -1, -0.2], lift, B.eR), (st.eR || E_DRIVE.eR)[0], pc, B.eR);
+    lerp3(eR, (st.eR || E_DRIVE.eR)[1], wfin, eR); lerp3(eR, [-0.3, -1, -0.2], lv, eR); lerp3(eR, [-0.4, -1, 0.2], rl, eR);
+    p.handL = top; p.handR = bot; p.gripQ = vb.qG; p.elbowL = eL; p.elbowR = eR;
+    // ---- spine: bend so both hands can reach the bat, close to the shot's preferred lean ----
+    const mid = t.e.addVectors(top, bot).multiplyScalar(0.5);
+    const sL = B.sL, sR = B.sR, sc = B.sc, R = B.sr;
+    const search = () => {
+      ch.setFK({ ...p, lean: 0, roll: 0 });
+      let best = Infinity;
+      for (let i = 0; i <= 14; i++) {
+        const lean = -0.26 + i * 0.08;
+        for (let j = 0; j <= 10; j++) {
+          const roll = -0.5 + j * 0.1;
+          ch.spine.rotation.x = lean; ch.spine.rotation.z = roll;
+          ch.spine.updateMatrixWorld(true);
+          ch.mk.sL.getWorldPosition(sL); ch.mk.sR.getWorldPosition(sR);
+          const dH = B.hd ? ch.head.getWorldPosition(sc).distanceTo(B.hd) : 0;
+          sc.addVectors(sL, sR).multiplyScalar(0.5);
+          const dL = sL.distanceTo(top), dR = sR.distanceTo(bot), dC = sc.distanceTo(mid);
+          const cost = 12 * Math.max(0, dL - 0.54) ** 2 + 12 * Math.max(0, dR - 0.54) ** 2
+            + 0.5 * (dC - 0.38) ** 2 + 0.15 * (lean - V.lean) ** 2 + 0.15 * (roll - V.roll) ** 2
+            + 3 * dH * dH;   // head still
+          if (cost < best) { best = cost; R.l = lean; R.r = roll; R.ex = Math.max(dL, dR) - 0.55; R.cx = mid.x - sc.x; R.cz = mid.z - sc.z; }
+        }
+      }
+    };
+    search();
+    // Still out of reach (the physics bat is out where the ball is): the hips move towards the hands,
+    // so the body agrees with the bat instead of the arms stretching.
+    let shX = 0, shZ = 0;
+    if (R.ex > 0.005) {
+      const h = Math.hypot(R.cx, R.cz) || 1, m = Math.min(0.28, R.ex * 1.15);
+      shX = (-R.cz / h) * m; shZ = (R.cx / h) * m;                            // world -> root-local
+    }
+    const ks = 1 - Math.exp(-dt * 25);
+    B.hs[0] = lerp(B.hs[0], shX, ks); B.hs[1] = lerp(B.hs[1], shZ, ks);
+    if (Math.abs(B.hs[0]) + Math.abs(B.hs[1]) > 0.004) {
+      p.hipX += B.hs[0]; p.hipZ += B.hs[1];
+      legGuard();
+      search();
+    }
+    const bl = R.l, br = R.r;
     const kk = 1 - Math.exp(-28 * dt);
     this.lean = lerp(this.lean, bl, kk); this.roll = lerp(this.roll, br, kk);
-    p.lean = this.lean; p.roll = this.roll;
-    // head: eyes level, watching the bowler's hand during the run-up and the ball after release
+    p.lean = this.lean - 0.1 * fl; p.roll = this.roll;
     ch.pose(p);
+    ch.head.getWorldPosition(B.hd ??= V3());
+    // ---- head: eyes level and still, on the bowler's hand in the run-up and on the ball after release
     if (g.state !== 'menu') {
       const look = g.state === 'runup' ? this.S.bowler.handW.R : t.a.set(g.ball.p.x, g.ball.p.y, g.ball.p.z);
       const hq = ch.head.quaternion;
       ch.head.lookAt(look);
       // limit how far the neck can turn from neutral
       const ang = 2 * Math.acos(Math.min(1, Math.abs(hq.w)));
-      if (ang > 1.75) hq.slerp(t.q0 || (t.q0 = new THREE.Quaternion()), 1 - 1.75 / ang);
+      if (ang > 1.75) hq.slerp(QI, 1 - 1.75 / ang);
+      // an edge or a miss: a small wince (head ducks and turns away)
+      if (fl > 0) hq.multiply(B.q0.setFromEuler(B.eu.set(0.3 * fl, -0.25 * fl, 0)));
       ch.head.updateMatrixWorld(true);
     }
   }
