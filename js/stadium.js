@@ -25,7 +25,7 @@ function grassTexture(renderer) {
     // mowing stripes along the pitch, with a faint cross-cut
     const stripe = 5.5;
     for (let i = -16; i <= 16; i++) {
-      x.fillStyle = i % 2 ? '#4d9a37' : '#5bab42';
+      x.fillStyle = i % 2 ? '#3f8a33' : '#4c9a3c';
       x.fillRect(cx + toPx(i * stripe - stripe / 2), 0, toPx(stripe) + 1, W);
     }
     x.globalAlpha = 0.07;
@@ -36,12 +36,12 @@ function grassTexture(renderer) {
     // grain
     for (let i = 0; i < 90000; i++) {
       x.globalAlpha = 0.12 + Math.random() * 0.12;
-      x.fillStyle = Math.random() < 0.5 ? '#3c7f2a' : '#79c25a';
+      x.fillStyle = Math.random() < 0.5 ? '#2f6a24' : '#6aa94e';
       x.fillRect(Math.random() * W, Math.random() * W, 2, 2);
     }
     // the square: slightly paler, worn
     x.globalAlpha = 0.25;
-    x.fillStyle = '#8bbf5b';
+    x.fillStyle = '#7fae55';
     x.fillRect(cx - toPx(10), cy - toPx(15), toPx(20), toPx(30));
     // outside the rope: darker
     x.globalAlpha = 1;
@@ -201,7 +201,7 @@ export function buildStadium(scene, renderer) {
     ['HOWZAT!', '#ffb300', '#ffda44', '#0b1d4f'],
     ['STRAIGHT DRIVE', '#5b1a8f', '#9b3fd1', '#ffffff'],
     ['FREE HIT', '#00875a', '#2bd17e', '#ffffff'],
-  ].map((a) => new THREE.MeshStandardMaterial({ map: boardTexture(renderer, ...a), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.12 }));
+  ].map((a) => new THREE.MeshStandardMaterial({ map: boardTexture(renderer, ...a), roughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0.05 }));
   const AD_R = BOUNDARY_R + 3.5, n = 56;
   const boardGeo = new THREE.BoxGeometry((2 * Math.PI * AD_R) / n - 0.25, 1.0, 0.12);
   for (let i = 0; i < n; i++) {
@@ -215,8 +215,8 @@ export function buildStadium(scene, renderer) {
   // ---- stands ----
   const GAP = 0.2; // leave room for the sight screens at both ends
   const segs = [[GAP, Math.PI - 2 * GAP], [Math.PI + GAP, Math.PI - 2 * GAP]];
-  const concrete = mat(0x9aa3ad, { roughness: 0.9, side: THREE.DoubleSide });
-  const seatsA = mat(0x2b4a8c, { roughness: 0.8, side: THREE.DoubleSide });
+  const concrete = mat(0x8c939b, { roughness: 0.92, side: THREE.DoubleSide });
+  const seatsA = mat(0x243f73, { roughness: 0.85, side: THREE.DoubleSide });
   function tiers(r0, y0, n, d, h) {
     const pts = [new THREE.Vector2(r0, 0), new THREE.Vector2(r0, y0)];
     for (let i = 0; i < n; i++) {
@@ -242,7 +242,7 @@ export function buildStadium(scene, renderer) {
     wall.position.set(C.x, 7.5, C.z);
     scene.add(wall);
     // roof
-    const roof = new THREE.Mesh(new THREE.RingGeometry(92, 118, 120, 1, s0 - Math.PI / 2, len), mat(0xf2f4f7, { side: THREE.DoubleSide, roughness: 0.6, emissive: 0xc9d2de, emissiveIntensity: 0.55 }));
+    const roof = new THREE.Mesh(new THREE.RingGeometry(92, 118, 120, 1, s0 - Math.PI / 2, len), Object.assign(mat(0x9aa0a8, { side: THREE.DoubleSide, roughness: 0.8, emissive: 0xb8c0cc, emissiveIntensity: 0.32, envMapIntensity: 0.15 }), { userData: { envK: 1 } }));
     roof.rotation.x = -Math.PI / 2;
     roof.position.set(C.x, 36, C.z);
     scene.add(roof);
@@ -254,7 +254,8 @@ export function buildStadium(scene, renderer) {
   const colorAttr = (g, c) => g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(c).flat(), 3));
   colorAttr(body, [1, 1, 1]); colorAttr(head, [0.32, 0.22, 0.16]);
   const personGeo = mergeGeometries([body, head]);
-  const palette = [0x1f4fbf, 0x1f4fbf, 0xffd400, 0xff7a00, 0xffffff, 0xc8102e, 0x2bd17e, 0x0b1d4f, 0xff4fa3, 0x7fd4ff, 0x222222];
+  // real crowds: lots of team blue and yellow, whites, darks and everyday colours, never neon
+  const palette = [0x2c4f9e, 0x2c4f9e, 0x23407f, 0xd9b52c, 0xe8e4da, 0xdedad0, 0x9c2b2b, 0x3f6b4a, 0x2a2a2e, 0x3a3f4a, 0x8a6d52, 0x5d7fa8, 0xb06a3a, 0x6b4f6e];
   const seats = [];
   for (const t of [lower, upper]) {
     for (let i = 0; i < t.n; i++) {
@@ -273,7 +274,10 @@ export function buildStadium(scene, renderer) {
     const k = 0.9 + Math.random() * 0.2;
     sc.set(k, k, k);
     crowd.setMatrixAt(i, m4.compose(pos, q, sc));
-    crowd.setColorAt(i, col.setHex(palette[(Math.random() * palette.length) | 0]).multiplyScalar(0.75 + Math.random() * 0.25));
+    // shade: the back rows of the lower tier sit under the upper tier, the upper tier under the roof
+    const inLower = r < upper.r0, rowK = inLower ? (r - lower.r0) / (lower.n * lower.d) : (r - upper.r0) / (upper.n * upper.d);
+    const shade = inLower ? 1 - 0.45 * Math.max(0, (rowK - 0.55) / 0.45) : 0.82 - 0.3 * rowK;
+    crowd.setColorAt(i, col.setHex(palette[(Math.random() * palette.length) | 0]).multiplyScalar((0.7 + Math.random() * 0.3) * shade));
   });
   crowd.userData.seats = seats;
   scene.add(crowd);

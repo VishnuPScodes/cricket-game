@@ -10,6 +10,7 @@ import { loadAvatarModel } from './avatar.js';
 import { CameraRig } from './camera.js';
 import * as sound from './sound.js';
 import { Dust } from './dust.js';
+import { makePost, setPitchLook } from './look.js';
 import * as bc from './broadcast.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -32,6 +33,9 @@ window.dust = dust; // debug
 bc.initBroadcast();
 window.game = game; // handy for debugging in the console
 window.S = S;
+const post = makePost(renderer, S.scene, S.camera);
+S.post = post;
+setTimeOfDay(S, 'day');
 
 initMenu((opts) => {
   sound.initSound();
@@ -40,6 +44,7 @@ initMenu((opts) => {
   setTimeOfDay(S, opts.timeOfDay);
   resetMatch();
   game.start(opts);
+  setPitchLook(S, game.pitch);   // the pitch surface for this match's pitch type
 });
 addEventListener('pointerdown', () => sound.initSound());
 
@@ -47,6 +52,7 @@ addEventListener('resize', () => {
   S.camera.aspect = innerWidth / innerHeight;
   S.camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  post.setSize(innerWidth, innerHeight);
 });
 
 
@@ -435,7 +441,7 @@ function frame(now) {
   rig.update(dt, game, hold?.cam ? () => hold.cam() : null);
   updateHUD(game);
   updateHUDExtras(game, live);
-  renderer.render(S.scene, S.camera);
+  post.render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

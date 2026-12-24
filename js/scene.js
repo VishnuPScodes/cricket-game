@@ -6,6 +6,7 @@ import { buildStadium, blobTexture } from './stadium.js';
 import { Character, makeBatMeshes, mat } from './models.js';
 import { Avatar } from './avatar.js';
 import { BallView, BallShadows } from './ball.js';
+import { applySkyLight } from './look.js';
 
 function makeStumps(z) {
   const g = new THREE.Group();
@@ -186,6 +187,7 @@ export function setTimeOfDay(S, mode = 'day') {
   }
   S.floods.forEach((l) => { l.intensity = T.flood * 1.4; });
   S.timeOfDay = mode;
+  applySkyLight(S, mode, T);   // sky lighting, haze and colour grade for this time of day
 }
 
 // ---------------- v2: pitch wear (footmarks, scuffs where the ball pitched) ----------------

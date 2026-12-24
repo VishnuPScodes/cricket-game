@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ik, LEN } from './models.js';
+import { upgradeAvatarMaterials } from './look.js';
 
 let proto = null;
 const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
@@ -35,6 +36,58 @@ export async function loadAvatarModel(url) {
     b(s + 'Foot').position.setLength(LEN.shin);
   }
   proto.updateMatrixWorld(true);
+  buildScalpHair(proto);
+}
+
+// Short hair grown from the head itself: the scalp above a natural hairline (low at the nape,
+// over the ears at the sides, up at the forehead), pushed out a few millimetres and skinned to the
+// same skeleton, so it fits the model's skull exactly and moves with it.
+function buildScalpHair(root) {
+  let skin = null;
+  root.traverse((o) => { if (o.isSkinnedMesh && o.material?.name === 'Wolf3D_Skin') skin = o; });
+  const head = root.getObjectByName('Head');
+  if (!skin || !head) return;
+  const hb = head.getWorldPosition(new THREE.Vector3());
+  const C = hb.clone().add(new THREE.Vector3(0, 0.098, -0.008));    // skull centre (see HAIR)
+  const g = skin.geometry.clone();
+  const pos = g.attributes.position, nor = g.attributes.normal, idx = g.index.array;
+  const inHair = new Uint8Array(pos.count), alpha = new Float32Array(pos.count);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).sub(C);
+    if (v.length() > 0.16) continue;
+    // hairline height relative to the skull centre: +4.6 cm at the forehead, about level above the
+    // ears, -6.5 cm at the nape; a gentle widow's-peak curve across the front
+    const fz = THREE.MathUtils.clamp(v.z / 0.1, -1, 1);
+    let thr = -0.008 + 0.054 * fz;
+    if (fz > 0.3) thr += 0.006 * Math.abs(v.x) / 0.05;
+    // keep the ears clear
+    if (Math.abs(v.x) > 0.066 && v.y < 0.02 && fz > -0.45) thr = Math.max(thr, 0.02);
+    // a soft hairline: vertices just below the line are kept but fade out
+    inHair[i] = v.y > thr - 0.008 ? 1 : 0;
+    alpha[i] = THREE.MathUtils.smoothstep(v.y, thr - 0.008, thr + 0.006);
+  }
+  const keep = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (inHair[a] && inHair[b] && inHair[c] && alpha[a] + alpha[b] + alpha[c] > 0.05) keep.push(a, b, c);
+  }
+  const col = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) { col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = 1; col[i * 4 + 3] = alpha[i]; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  if (!keep.length) return;
+  for (let i = 0; i < pos.count; i++) {
+    if (!inHair[i]) continue;
+    pos.setXYZ(i, pos.getX(i) + nor.getX(i) * 0.0045, pos.getY(i) + nor.getY(i) * 0.0045, pos.getZ(i) + nor.getZ(i) * 0.0045);
+  }
+  g.setIndex(keep);
+  g.deleteAttribute('uv');
+  const hair = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ name: 'ScalpHair', color: 0x16100b, roughness: 0.62, vertexColors: true, transparent: true, depthWrite: true }));
+  hair.name = 'ScalpHair';
+  hair.bind(skin.skeleton, skin.bindMatrix);
+  hair.castShadow = true;
+  hair.frustumCulled = false;
+  skin.parent.add(hair);
 }
 
 // Turn the tailcoat into a plain shirt: cut the tails off at the waist and drop the small
@@ -117,7 +170,10 @@ export class Avatar {
       else if (mn === 'Wolf3D_Outfit_Bottom') m.material = plain(o.trousers ?? 0x1f4fbf, m.material, 0.85);
       else if (mn === 'Wolf3D_Outfit_Footwear') m.material = plain(o.shoe ?? 0xf4f4f4, m.material, 0.55);
       else if (mn === 'Wolf3D_Skin' || mn === 'Wolf3D_Body') { m.material = m.material.clone(); m.material.color.copy(skinTint); }
+      m.material.name = mn;
     });
+    // skin with sheen, wet eyes, fabric kit; facial hair on about a third of players
+    upgradeAvatarMaterials(this.obj, { beard: Math.random() < 0.35 });
     // bind pose data (model space = world space at identity)
     this.bind = {};
     for (const n of BONES) {
@@ -143,12 +199,12 @@ export class Avatar {
     const holder = new THREE.Group();
     holder.quaternion.copy(this.bind.Head.q).invert();
     this.b.Head.add(holder);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
-      new THREE.MeshStandardMaterial({ color: o.hair ?? 0x16100b, roughness: 0.95 }));
-    hair.scale.set(0.109, 0.113, 0.112);
-    hair.position.set(0, HAIR.y, HAIR.z);
-    hair.rotation.x = HAIR.tilt;
-    holder.add(hair);
+    // hair colour per player (the scalp hair itself is built once on the model, see buildScalpHair)
+    this.obj.traverse((m) => {
+      if (m.name !== 'ScalpHair') return;
+      m.material = m.material.clone();
+      m.material.color.set(o.hair ?? [0x16100b, 0x1c130d, 0x2b1d12, 0x0e0b09][(Math.random() * 4) | 0]);
+    });
     if (ch.headgear) { holder.add(ch.headgear); ch.headgear.position.set(0, HAT.y, HAT.z); ch.headgear.scale.setScalar(HAT.s); }
     // hide the procedural body; keep its kit
     const keep = new Set([ch.headgear]);

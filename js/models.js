@@ -2,6 +2,7 @@
 // Limbs are tapered segments placed between world-space joints solved with 2-bone IK,
 // so hands can grip the physics-driven bat and feet can stay planted.
 import * as THREE from 'three';
+import { willowMaterial } from './look.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
@@ -470,7 +471,7 @@ export function makeBatMeshes(BAT, BLADE_CENTER) {
   const geo = new THREE.ExtrudeGeometry(shape, { depth: BAT.blade, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 2 });
   geo.translate(0, 0, -BAT.blade / 2);
   geo.rotateX(-Math.PI / 2); // extrude axis -> Y; shape y -> -Z, so the flat face points +Z
-  const willow = mat(0xe3c38d, { roughness: 0.55 });
+  const willow = willowMaterial();
   const blade = cast(new THREE.Mesh(geo, willow));
   blade.position.y = -BLADE_CENTER;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.96, BAT.blade * 0.98), new THREE.MeshStandardMaterial({ map: batStickerTex(), roughness: 0.5 }));
@@ -490,10 +491,20 @@ function batStickerTex(backSide = false) {
   c.width = 128; c.height = 512;
   const x = c.getContext('2d');
   const grd = x.createLinearGradient(0, 0, 128, 0);
-  grd.addColorStop(0, '#d8b57c'); grd.addColorStop(0.5, '#ecd3a2'); grd.addColorStop(1, '#d8b57c');
+  grd.addColorStop(0, '#d6b47c'); grd.addColorStop(0.18, '#ead09d'); grd.addColorStop(0.5, '#f0d9aa'); grd.addColorStop(0.82, '#ead09d'); grd.addColorStop(1, '#d6b47c');
   x.fillStyle = grd; x.fillRect(0, 0, 128, 512);
-  x.globalAlpha = 0.18; x.strokeStyle = '#8a6a3a';
-  for (let i = 0; i < 9; i++) { x.beginPath(); x.moveTo(14 + i * 12, 0); x.lineTo(16 + i * 12, 512); x.stroke(); }
+  // straight willow grains, slightly wavy and uneven in strength, plus fine fibre
+  for (let i = 0; i < 11; i++) {
+    const x0 = 8 + i * 10.5 + Math.random() * 3;
+    x.globalAlpha = 0.12 + Math.random() * 0.14; x.strokeStyle = '#8a6838'; x.lineWidth = 0.8 + Math.random() * 0.8;
+    x.beginPath(); x.moveTo(x0, 0);
+    for (let y = 0; y <= 512; y += 32) x.lineTo(x0 + Math.sin(y * 0.01 + i) * 1.4, y);
+    x.stroke();
+  }
+  for (let i = 0; i < 900; i++) {
+    x.globalAlpha = 0.05; x.fillStyle = Math.random() < 0.5 ? '#9c7a48' : '#fff3d6';
+    x.fillRect(Math.random() * 128, Math.random() * 512, 1, 4 + Math.random() * 10);
+  }
   x.globalAlpha = 1;
   if (!backSide) {
     x.fillStyle = '#0d1b3e'; x.fillRect(10, 30, 108, 140);
