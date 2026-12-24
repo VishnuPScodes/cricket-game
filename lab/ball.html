@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ball lab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a1a; color: #eee; font: 14px system-ui, sans-serif; overflow: hidden; }
+  #hud { position: fixed; left: 10px; top: 8px; z-index: 2; background: rgba(0,0,0,.5); padding: 6px 10px; border-radius: 6px; }
+  .lbl { position: fixed; z-index: 2; font-weight: 700; text-shadow: 0 1px 3px #000; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud">age <input id="age" type="range" min="0" max="1" step="0.0625" value="0"> <span id="ageV">0</span>
+  · spin <input id="spin" type="range" min="0" max="160" step="1" value="0"> rad/s · <span id="t"></span></div>
+<script type="module">
+import * as THREE from 'three';
+import { BallView, BallShadows, BALL_R } from '../js/ball.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x7fa6cf);
+scene.add(new THREE.HemisphereLight(0xd6ebff, 0x5b7d3a, 1.1));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.position.set(-30, 60, 25);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.95 }));
+scene.add(ground);
+
+const t0 = performance.now();
+const variants = ['painted', 'modelled', 'full'];
+const balls = variants.map((v, i) => {
+  const b = new BallView(renderer, { variant: v, visScale: 1 }).addTo(scene);
+  b.position.set((i - 1) * 3, 0.2, 0);
+  return b;
+});
+// an old ball of the full design for comparison
+const old = new BallView(renderer, { variant: 'full', visScale: 1 }).addTo(scene);
+old.position.set(6, 0.2, 0); old.setAge(1);
+document.getElementById('t').textContent = `generated in ${((performance.now() - t0) / 1000).toFixed(2)} s`;
+const shadows = new BallShadows(scene, 1);
+
+const cams = [];
+const W = () => innerWidth, H = () => innerHeight;
+function view(x, y, w, h, cam) { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(scene, cam); }
+const close = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+const far = new THREE.PerspectiveCamera(48, 1, 0.01, 100);
+
+document.getElementById('age').oninput = (e) => { const a = +e.target.value; document.getElementById('ageV').textContent = a; balls.forEach((b) => b.setAge(a)); };
+let spin = 0;
+document.getElementById('spin').oninput = (e) => { spin = +e.target.value; };
+
+const labels = ['A painted', 'B modelled', 'C full', 'C old'].map((t) => { const d = document.createElement('div'); d.className = 'lbl'; d.textContent = t; document.body.appendChild(d); return d; });
+let last = performance.now(), rot = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  rot += dt * 0.35;
+  const all = [...balls, old];
+  all.forEach((b) => b.update({ dt, w: { x: -spin, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, moving: true }));
+  // turn them slowly so the seam and stamp come round when not spinning
+  all.forEach((b) => { if (!spin) b.group.rotation.set(0.35, rot, 0.2); else b.group.rotation.set(0, 0, 0); });
+  const n = 4, cw = W() / n, chTop = H() * 0.62;
+  all.forEach((b, i) => {
+    close.aspect = cw / chTop; close.updateProjectionMatrix();
+    close.position.set(b.position.x + 0.0, 0.2 + 0.05, 0.26); close.lookAt(b.position);
+    view(i * cw, H() - chTop, cw, chTop, close);
+    labels[i].style.left = `${i * cw + 10}px`; labels[i].style.top = '40px';
+  });
+  // bottom strip: batter's-eye distance, 18 m away, same field of view as the game camera
+  const fh = H() - chTop;
+  all.forEach((b, i) => {
+    far.aspect = cw / fh; far.updateProjectionMatrix();
+    far.position.set(b.position.x + 0.3, 1.9, 18); far.lookAt(b.position.x, 0.6, 0);
+    view(i * cw, 0, cw, fh, far);
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

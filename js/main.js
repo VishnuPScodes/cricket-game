@@ -1,8 +1,9 @@
 // Entry: renderer, fixed-step loop, input, camera, syncing meshes to simulation, and the v2
 // presentation layer (events -> HUD, sound, umpire signals, ball tracking, over stats).
 import * as THREE from 'three';
+import { BALL_R as BALL_VIS_R } from './ball.js';
 import { Game, DT } from './game.js';
-import { buildScene, setTimeOfDay, setBallAge } from './scene.js';
+import { buildScene, setTimeOfDay, setBallAge, ballShadowLights } from './scene.js';
 import { Animator, Presenter } from './anim.js';
 import { initMenu, updateHUD, updateHUDExtras } from './ui.js';
 import { loadAvatarModel } from './avatar.js';
@@ -312,8 +313,6 @@ window.fakeTracking = (out = true) => handle({
 });
 
 // ---------------- mesh sync ----------------
-const spinAxis = new THREE.Vector3(), spinQ = new THREE.Quaternion();
-const history = [];
 let brokenT = 0;
 
 // ---- impact sounds: fire on the frame each event first appears ----
@@ -335,6 +334,32 @@ function playSounds() {
   was.vy = b.v.y; was.speed = Math.hypot(b.v.x, b.v.y, b.v.z);
 }
 let lastBounces = 0, markT = 9;
+
+// ---- length guide: where the ball will pitch, glimpsed just as the bowler lets go ----
+// It fades in over the last ~0.25 s of the run-up, holds briefly and is gone soon after the ball lands,
+// so the batter gets a hint of the length but little time to use it.
+const GUIDE_LEAD = 0.25;
+let guideT = -1, guideDel = null;
+function updateLengthGuide(dt) {
+  const g = game, m = S.lengthGuide, u = m.material.uniforms.uOpacity, d = g.del;
+  let target = 0;
+  if (d && g.state === 'runup' && d.runup - g.t <= GUIDE_LEAD) {
+    if (guideDel !== d) {
+      guideDel = d; guideT = 0;
+      // the pitching spot the delivery is aimed at (the release is solved to land there)
+      const x = d.lineX ?? 0, z = -(d.length ?? 5);
+      m.position.set(x, 0.011, z);
+    }
+    target = 1;
+  } else if (d && guideDel === d && g.state === 'play' && !g.batHit) {
+    guideT += dt;
+    target = g.ball.bounces > 0 ? 0 : guideT < 0.12 ? 1 : 0.6;   // dims as the ball comes down
+  }
+  if (g.state !== 'runup' && g.state !== 'play') guideDel = null;
+  const k = 1 - Math.exp(-(target > u.value ? 22 : 9) * dt);
+  u.value += (target - u.value) * k;
+  m.visible = u.value > 0.01;
+}
 
 function sync(dt) {
   presenter.preUpdate();
@@ -359,29 +384,11 @@ function sync(dt) {
   lastBounces = game.state === 'runup' ? 0 : bn;
   markT += dt;
   S.pitchMark.material.opacity = game.state === 'runup' ? 0 : 0.75 * Math.max(0, 1 - markT / 1.6);
-  const w = game.ball.w, wl = Math.hypot(w.x, w.y, w.z);
-  if (wl > 1e-3 && game.state !== 'runup') {
-    spinAxis.set(w.x / wl, w.y / wl, w.z / wl);
-    spinQ.setFromAxisAngle(spinAxis, Math.min(wl, 30) * dt);
-    S.ball.quaternion.premultiply(spinQ);
-  }
-  const h = Math.max(0, S.ball.position.y);
-  S.ballShadow.position.set(S.ball.position.x, 0.014, S.ball.position.z);
-  const sh = 0.09 + h * 0.04;
-  S.ballShadow.scale.set(sh, 1, sh);
-  S.ballShadow.material.opacity = Math.max(0.15, 0.9 - h * 0.18);
-  S.ballShadow.visible = S.ball.visible;
-
-  // speed trail
-  const v = game.ball.v, speed = Math.hypot(v.x, v.y, v.z);
-  history.unshift(S.ball.position.clone());
-  if (history.length > S.trail.length * 2) history.length = S.trail.length * 2;
-  const trailOn = (game.state === 'play' || game.state === 'result') && speed > 12 && !hold;
-  S.trail.forEach((m, i) => {
-    const p = history[i + 1];
-    m.visible = trailOn && !!p;
-    if (p) m.position.copy(p);
-  });
+  // the ball: seam orientation, real spin, spin blur, motion streak (ball.js)
+  const ballLive = (game.state === "play" || game.state === "result") && !S.heldBall && !hold;
+  S.ballView.update({ dt, v: game.ball.v, w: game.ball.w, seamN: game.ball.seamN, camera: S.camera, moving: ballLive && !game.ball.stopped });
+  S.ballShadows.update(S.ball.position, BALL_VIS_R * S.ballView.group.scale.x, ballShadowLights(S), S.ball.visible);
+  updateLengthGuide(dt);
 
   // stumps: knocked back with flying bails when bowled
   const { stumps, bails } = S.stumps.userData;

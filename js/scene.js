@@ -5,6 +5,7 @@ import { BALL_R, STUMPS } from './physics.js';
 import { buildStadium, blobTexture } from './stadium.js';
 import { Character, makeBatMeshes, mat } from './models.js';
 import { Avatar } from './avatar.js';
+import { BallView, BallShadows } from './ball.js';
 
 function makeStumps(z) {
   const g = new THREE.Group();
@@ -126,28 +127,28 @@ export function buildScene(renderer) {
   const bat2 = makeBatMeshes(BAT, BLADE_CENTER);
   scene.add(bat2);
 
-  // ---- ball: drawn 1.4x physical size so it stays readable (physics uses true size) ----
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.4, 20, 14), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.3 }));
+  // ---- ball: a generated, physically based cricket ball (see ball.js), with projected shadows ----
+  const ballView = new BallView(renderer).addTo(scene);
+  const ball = ballView;            // S.ball.position / .visible are what the game drives
+  const ballShadows = new BallShadows(scene, 5);
   // where the delivery pitched: a fading ring on the pitch
   const pitchMark = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.11, 24).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
   pitchMark.renderOrder = 3;
   scene.add(pitchMark);
-  ball.castShadow = true;
-  scene.add(ball);
-  const ballShadow = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
-  ballShadow.renderOrder = 2;
-  scene.add(ballShadow);
-  const trail = [];
-  const trailGeo = new THREE.SphereGeometry(BALL_R * 1.2, 8, 6);
-  for (let i = 0; i < 12; i++) {
-    const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xe0242c, transparent: true, opacity: 0.35 * (1 - i / 12), depthWrite: false }));
-    m.scale.setScalar(1 - i / 16);
-    scene.add(m);
-    trail.push(m);
-  }
+  // the predicted pitching spot, shown briefly as the bowler lets go (see main.js)
+  const lengthGuide = new THREE.Mesh(new THREE.CircleGeometry(0.24, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uOpacity: { value: 0 }, uColor: { value: new THREE.Color(0xfff0a8) } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz / 0.24; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    // a soft glow with a faint ring: gentle, not a target
+    fragmentShader: 'uniform float uOpacity; uniform vec3 uColor; varying vec2 vP; void main(){ float r = length(vP); float a = smoothstep(1.0, 0.1, r) * 0.42 + smoothstep(0.12, 0.0, abs(r - 0.7)) * 0.75; gl_FragColor = vec4(uColor, a * uOpacity); }',
+  }));
+  lengthGuide.renderOrder = 3;
+  lengthGuide.visible = false;
+  scene.add(lengthGuide);
 
-  const S = { people, pitchMark, scene, camera, sun, hemi, stadium, renderer, stumps, bowlerStumps, batsman, nonStriker, bat, bat2, ball, ballShadow, trail, bowler, fielders, umpire, blobs, crowd };
+  const S = { people, pitchMark, scene, camera, sun, hemi, stadium, renderer, stumps, bowlerStumps, batsman, nonStriker, bat, bat2, ball, ballView, ballShadows, lengthGuide, bowler, fielders, umpire, blobs, crowd };
   S.wear = buildWear(scene, blobTex);
   S.tracking = buildTracking(scene);
   return S;
@@ -295,8 +296,22 @@ function buildTracking(scene) {
 
 // ---------------- v2: the ball gets scuffed and darker as it ages ----------------
 export function setBallAge(S, balls) {
-  const k = Math.min(1, Math.max(0, balls) / 240);
-  S.ball.material.color.setRGB(1 - 0.42 * k, 1 - 0.5 * k, 1 - 0.52 * k);
-  S.ball.material.roughness = 0.3 + 0.45 * k;
+  // about 40 overs to look properly old
+  S.ballView.setAge(Math.max(0, balls) / 240);
 }
 
+
+// The lights the ball's projected shadows come from: the sun by day, the four floodlight towers at night.
+export function ballShadowLights(S) {
+  const out = [];
+  const tod = S.timeOfDay || 'day';
+  const sunK = tod === 'night' ? 0.25 : tod === 'dusk' ? 0.75 : 1;
+  out.push({ dir: _sd.copy(S.sun.position).sub(S.sun.target.position).normalize(), strength: sunK });
+  (S.floods || []).forEach((l, i) => {
+    const k = Math.min(1, l.intensity / 1.4);
+    if (!_fp[i]) _fp[i] = new THREE.Vector3();
+    if (k > 0.05) out.push({ pos: _fp[i].copy(l.position), strength: 0.42 * k });
+  });
+  return out;
+}
+const _sd = new THREE.Vector3(), _fp = [];
