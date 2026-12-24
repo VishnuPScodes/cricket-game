@@ -149,7 +149,7 @@ const BAT_STYLE = {
   'on drive': { ...E_DRIVE, C: { yaw: 0.55, tw: 0.2, lean: 0.46, wf: 0.75, drop: 0.03 }, F: { yaw: 0.85, tw: 0.4, lean: 0.38, wf: 0.85 },
     fin: { H: [0.15, 0.95, -0.2], toe: [-0.3, 0.35, -0.9], face: [0.2, 1, 0] }, hold: 0.7 },
   'inside-out': { ...E_DRIVE, C: { yaw: -0.05, tw: -0.22, lean: 0.48, wf: 0.7, drop: 0.02 }, F: { yaw: 0.35, tw: 0.2, lean: 0.25, wf: 0.8 },
-    fin: { H: [0.15, 1.08, 0.08], toe: [-0.6, 0.45, -0.65], face: [0.4, 1, 0.5] }, hold: 0.8 },
+    fin: { H: [0.14, 1.0, 0.02], toe: [-0.6, 0.25, -0.75], face: [0.4, 1, 0.5] }, hold: 0.8 },
   'leg glance': { eL: [[1, 0.4, 0.3], [1, 0.3, 0]], eR: [[-0.4, -1, 0.3], [-0.3, -1, 0.2]], C: { yaw: 0.35, tw: 0.25, lean: 0.5, wf: 0.7 }, F: { yaw: 0.45, tw: 0.3, lean: 0.48, wf: 0.72 },
     freeze: 0.25, give: 0.02, hold: 0.55 },
   'forward defence': { eL: [[1, 0.6, 0.2], [1, 0.6, 0.2]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], C: { yaw: 0.12, tw: 0.0, lean: 0.62, wf: 0.78, drop: 0.05 }, F: { yaw: 0.12, tw: 0.0, lean: 0.62, wf: 0.78, drop: 0.05 },
@@ -161,7 +161,7 @@ const BAT_STYLE = {
   'late cut': { ...E_FLAT, C: { yaw: 0.05, tw: -0.4, lean: 0.4, wf: 0.3, drop: 0.04, roll: 0.15 }, F: { yaw: 0.05, tw: -0.4, lean: 0.42, wf: 0.32, drop: 0.05 },
     freeze: 0.3, give: 0.02, hold: 0.5 },
   'upper cut': { eL: [[0.6, -0.2, 0.6], [0.4, 0.6, 0.6]], eR: [[-0.6, -1, 0.1], [-0.4, -1, 0.3]], C: { yaw: 0.2, tw: -0.25, lean: 0.05, wf: 0.3, drop: -0.03, roll: 0.15 }, F: { yaw: 0.35, tw: -0.05, lean: 0.0, wf: 0.32, drop: -0.04, head: -0.2 },
-    fin: { H: [0.05, 0.85, 0.45], toe: [-0.3, 0.35, 0.9], face: [0.2, 1, -0.3] }, hold: 0.6 },
+    fin: { H: [0.0, 0.68, 0.5], toe: [-0.15, 0.4, 0.9], face: [0.2, 1, -0.3] }, hold: 0.6 },
   pull: { ...E_FLAT, C: { yaw: 0.95, tw: 0.35, lean: 0.2, wf: 0.3, drop: 0.0 }, F: { yaw: 1.35, tw: 0.55, lean: 0.18, wf: 0.4 },
     fin: { H: [-0.12, 0.5, -0.32], toe: [-0.75, 0.0, -0.4], face: [0, -1, 0.3] }, hold: 0.6 },
   hook: { ...E_FLAT, C: { yaw: 1.05, tw: 0.45, lean: 0.05, wf: 0.28, drop: -0.03, roll: -0.1 }, F: { yaw: 1.5, tw: 0.6, lean: 0.02, wf: 0.35, head: -0.15 },
@@ -211,7 +211,6 @@ export class Animator {
     this.prevState = null;
     this.relT = 0;
     this.lean = 0.3; this.roll = 0;
-    if (typeof window !== "undefined") window.__batAnimDebug = this; // TEMP
     this.bt = { v: {}, ft: {}, fw: V(), bw: V(), fo: V(), bo: V(), io: {}, ip: {}, ho: V(), qo: new THREE.Quaternion(),
       eL: [0, 0, 0], eR: [0, 0, 0], sL: V(), sR: V(), sc: V(),
       lf: V(), lb: V(), lh: V(), lq: new THREE.Quaternion(), ls: V(), sr: {}, hs: [0, 0], q0: new THREE.Quaternion(), eu: new THREE.Euler() };

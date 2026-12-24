@@ -9,7 +9,6 @@
 //   batLab.play(speed) / batLab.stop()
 // It freezes the game (game.step is replaced while the lab runs) and rebuilds the whole state
 // (feet, bat swing, ball) from scratch at the lab time, so scrubbing backwards works.
-// Shots the physics does not know yet get a stand-in bat path (FAKE) here only.
 import { SHOT_DEFS, shotDef, PHI_BACK } from '../js/bat.js';
 
 window.batLab?.stop?.();   // re-importing the module: stop the previous instance
@@ -19,16 +18,6 @@ const DT = 1 / 500;
 const REL = 0.6;          // lab time of the release
 const RUNUP = 2.4;
 
-// Stand-in swing paths for shots bat.js does not define yet (guesses, harness only).
-const DRV = { roll: 0, tilt: 0, phiT: -0.12, faceT: -0.14, drive: 1, grip: 1, loft: { phiT: 0.3, faceT: 0.32 } };
-const HOR = { phiT: 0, faceT: 0, drive: 1, grip: 1, yawK: 0.5, pMinY: 0.5, loft: { tilt: 0.32 } };
-export const FAKE = {
-  'inside-out': { ...DRV, yaw: -0.75, padGap: 0.5, y: [0.05, 0.85], x: [-0.4, 0.2], loft: { phiT: 0.32, faceT: 0.36 } },
-  'upper cut': { ...HOR, yaw: -1.2, roll: -1.35, tilt: 0.55, y: [1.1, 1.8], x: [0.2, 0.9], foot: 'back', loft: null },
-  'slog sweep': { ...HOR, yaw: 1.25, roll: 1.25, tilt: 0.3, y: [0.12, 0.8], x: [-0.5, 0.55], pMinY: 0.45, foot: 'front', loft: null },
-  'reverse sweep': { ...HOR, yaw: -1.1, roll: -1.2, tilt: -0.05, y: [0.12, 0.7], x: [-0.3, 0.6], pMinY: 0.45, foot: 'front', loft: null },
-  scoop: { ...HOR, yaw: 0.25, roll: 1.45, tilt: 1.05, drive: 0.45, y: [0.2, 0.9], x: [-0.3, 0.3], pMinY: 0.45, foot: 'front', loft: null },
-};
 // Where the ball is met (contact-plane x, y) and the default footwork for each shot.
 const SETUP = {
   'straight drive': [0.05, 0.35, 'front'], 'cover drive': [0.35, 0.35, 'front'], 'on drive': [-0.1, 0.35, 'front'],
@@ -36,7 +25,7 @@ const SETUP = {
   'back defence': [0.1, 0.85, 'back'], 'square cut': [0.5, 0.8, 'back'], 'late cut': [0.45, 0.6, 'back'],
   'upper cut': [0.5, 1.4, 'back'], pull: [0.05, 1.0, 'back'], hook: [0.0, 1.5, 'back'],
   sweep: [0.1, 0.4, 'front'], 'slog sweep': [0.05, 0.45, 'front'], 'reverse sweep': [0.3, 0.4, 'front'],
-  scoop: [0.0, 0.55, 'front'], leave: [0.45, 0.9, 'front'],
+  scoop: [0.0, 0.3, 'front'], leave: [0.45, 0.9, 'front'],
 };
 // where the ball goes after contact (world direction), for the head tracking
 const OUT = (name, def) => {
@@ -68,9 +57,8 @@ const L = { view: 'side', on: false, tau: 0, speed: 0.25, loop: true, frozen: fa
 function plan(shot, foot, o) {
   const g = window.game;
   const known = SHOT_DEFS[shot];
-  const fake = FAKE[shot];
   const leave = shot === 'leave';
-  let def = leave ? null : known ? shotDef(shot, !!o.loft) : fake ? (o.loft && fake.loft ? { ...fake, ...fake.loft, name: shot, lofted: true } : { ...fake, name: shot, lofted: false }) : null;
+  const def = leave ? null : known ? shotDef(shot, !!o.loft) : null;
   if (!leave && !def) throw new Error('unknown shot ' + shot);
   const su = SETUP[shot] || [0.1, 0.5, 'front'];
   const c = { x: o.contact?.x ?? su[0], y: o.contact?.y ?? su[1] };
@@ -102,7 +90,7 @@ function apply(tau) {
   }
   g.state = 'play';   // (kept in 'play' so the animator's clock follows the lab time)
   // as in the game: auto footwork from the release, the shot (and its footwork) chosen with the swing
-  if (P.def && t >= P.tSw) g.batterShot = P.shot;
+  if (P.def && t >= P.tSw) { g.batterShot = P.shot; g.batterHands = P.def.hands || 'normal'; }
   g.setFoot(P.mode, P.c, P.cz, null);
   g.batterFoot.committed = false;
   let tt = 0, set = false;
@@ -233,5 +221,4 @@ batLab.sheet = async (shots, o = {}) => {
   }
   return `${cols}x${rows}`;
 };
-batLab.FAKE = FAKE;
 window.batLab = batLab;
