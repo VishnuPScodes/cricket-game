@@ -138,12 +138,23 @@ export function buildScene(renderer) {
   pitchMark.renderOrder = 3;
   scene.add(pitchMark);
   // the predicted pitching spot, shown briefly as the bowler lets go (see main.js)
-  const lengthGuide = new THREE.Mesh(new THREE.CircleGeometry(0.24, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: { uOpacity: { value: 0 }, uColor: { value: new THREE.Color(0xfff0a8) } },
-    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz / 0.24; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    // a soft glow with a faint ring: gentle, not a target
-    fragmentShader: 'uniform float uOpacity; uniform vec3 uColor; varying vec2 vP; void main(){ float r = length(vP); float a = smoothstep(1.0, 0.1, r) * 0.42 + smoothstep(0.12, 0.0, abs(r - 0.7)) * 0.75; gl_FragColor = vec4(uColor, a * uOpacity); }',
+  // A cool light-blue glow with a bright ring and a thin dark edge: it stands out from the warm clay
+  // of every pitch type (light or dark) without looking like a hard target.
+  const lengthGuide = new THREE.Mesh(new THREE.CircleGeometry(0.46, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, toneMapped: false,
+    uniforms: { uOpacity: { value: 0 }, uColor: { value: new THREE.Color(0x2fb8ff) } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz / 0.46; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uOpacity; uniform vec3 uColor; varying vec2 vP;
+      void main(){
+        float r = length(vP);
+        float fill = smoothstep(0.8, 0.0, r) * 0.78;                   // soft glow inside
+        float ring = smoothstep(0.1, 0.0, abs(r - 0.64)) * 1.0;        // bright ring
+        float edge = smoothstep(0.07, 0.0, abs(r - 0.74)) * 0.55;        // thin dark edge outside it
+        float a = max(max(fill, ring), edge);
+        vec3 c = mix(uColor, vec3(0.03, 0.08, 0.12), edge / max(a, 1e-3) * step(ring, edge));
+        c = mix(c, vec3(0.75, 0.95, 1.0), ring * 0.3);
+        gl_FragColor = vec4(c, a * uOpacity);
+      }`,
   }));
   lengthGuide.renderOrder = 3;
   lengthGuide.visible = false;
