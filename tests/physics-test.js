@@ -1,9 +1,9 @@
 import { Ball, stepBall } from '../js/physics.js';
 import { Bat, PHI_BACK } from '../js/bat.js';
-import { DIFFICULTY, makeDelivery, SIM_DT } from '../js/bowling.js';
+import { DIFFICULTY, makeDelivery, SIM_DT, launchBall } from '../js/bowling.js';
 
 const CONTACT_Z = -1.55;
-function launch(d){ const b=new Ball(); b.p={...d.p0}; b.v={...d.v0}; b.w={...d.w}; b.swing=d.swing; b.swingOn=true; b.seamKick=d.seam; return b; }
+function launch(d){ return launchBall(new Ball(), d); }
 function predict(d){ const c=launch(d); let t=0; while(c.p.z<CONTACT_Z){stepBall(c,SIM_DT); t+=SIM_DT;} return {p:{...c.p}, t, speed:Math.hypot(c.v.x,c.v.y,c.v.z)}; }
 // time for bat to reach phiT from backlift
 function swingTime(bat){ const b=Object.create(bat); const sim=new Bat(); Object.assign(sim,{pitchSens:bat.pitchSens,yawSens:bat.yawSens,omegaMax:bat.omegaMax,phiT:bat.phiT,faceT:bat.faceT,drive:bat.drive,grip:bat.grip}); sim.reset(); sim.start(); let t=0; while(sim.phi<sim.phiT){sim.update(SIM_DT);t+=SIM_DT;} return t; }
