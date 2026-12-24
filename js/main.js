@@ -9,6 +9,7 @@ import { initMenu, updateHUD, updateHUDExtras } from './ui.js';
 import { loadAvatarModel } from './avatar.js';
 import { CameraRig } from './camera.js';
 import * as sound from './sound.js';
+import { Dust } from './dust.js';
 import * as bc from './broadcast.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -26,6 +27,8 @@ const game = new Game();
 const anim = new Animator(S);
 const presenter = new Presenter(S, anim);
 const rig = new CameraRig(S.camera);
+const dust = new Dust(S.scene);
+window.dust = dust; // debug
 bc.initBroadcast();
 window.game = game; // handy for debugging in the console
 window.S = S;
@@ -316,14 +319,19 @@ window.fakeTracking = (out = true) => handle({
 let brokenT = 0;
 
 // ---- impact sounds: fire on the frame each event first appears ----
-const was = { bounces: 0, batHit: false, padHit: false, stumps: false, taker: null, vy: 0, speed: 0 };
+const was = { v: { x: 0, y: 0, z: 0 }, bounces: 0, batHit: false, padHit: false, stumps: false, taker: null, vy: 0, speed: 0 };
 function playSounds() {
   const b = game.ball, active = game.state === 'play' || game.state === 'result';
   if (active) {
     if (b.bounces > was.bounces && Math.abs(was.vy) > 0.8) sound.groundHit(was.speed);
+    // a puff of dust where it lands on the pitch
+    if (b.bounces > was.bounces && Math.abs(was.vy) > 1.5 && Math.abs(b.p.x) < 1.6 && b.p.z > -21.5 && b.p.z < 1.5) dust.burst(b.p, was.v, game.pitch);
     if (game.batHit && !was.batHit) {
       const h = game.hitInfo || {};
-      sound.batHit((h.exitSpeed ?? 25) / 40, !h.edge);
+      const edge = game.lastEdge?.kind ?? (h.edge ? 'outside' : null);
+      const soft = /defence/.test(game.batterShot || '') || game.played?.dir === 'down';
+      sound.batImpact({ exit: h.exitSpeed ?? 25, bat: h.batSpeed ?? 15, sweet: h.sweetOffset ?? 0, edge, soft });
+      rig.kick?.({ power: Math.min(1, (h.exitSpeed ?? 20) / 40), sting: edge ? 0.6 : Math.min(1, Math.abs(h.sweetOffset ?? 0) / 0.2), soft });
     }
     if (game.padHit && !was.padHit) sound.padHit();
     if (game.stumpsBroken && !was.stumps) sound.stumpsHit();
@@ -331,7 +339,7 @@ function playSounds() {
   }
   was.bounces = b.bounces; was.batHit = game.batHit; was.padHit = game.padHit;
   was.stumps = game.stumpsBroken; was.taker = game.taker;
-  was.vy = b.v.y; was.speed = Math.hypot(b.v.x, b.v.y, b.v.z);
+  was.vy = b.v.y; was.speed = Math.hypot(b.v.x, b.v.y, b.v.z); was.v = { x: b.v.x, y: b.v.y, z: b.v.z };
 }
 let lastBounces = 0, markT = 9;
 
@@ -389,6 +397,7 @@ function sync(dt) {
   S.ballView.update({ dt, v: game.ball.v, w: game.ball.w, seamN: game.ball.seamN, camera: S.camera, moving: ballLive && !game.ball.stopped });
   S.ballShadows.update(S.ball.position, BALL_VIS_R * S.ballView.group.scale.x, ballShadowLights(S), S.ball.visible);
   updateLengthGuide(dt);
+  dust.update(dt);
 
   // stumps: knocked back with flying bails when bowled
   const { stumps, bails } = S.stumps.userData;
