@@ -1,7 +1,7 @@
 // Synthesised impact sounds (Web Audio, no audio files): willow on leather, leather on turf,
 // ball into stumps, ball into hands. Every hit is a short noise burst shaped by filters plus a few
 // decaying resonant partials, so each one sounds slightly different.
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, verb = null;
 
 export function initSound() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -13,6 +13,17 @@ export function initSound() {
   const vol = ctx.createGain();
   vol.gain.value = 0.9;
   master.connect(vol).connect(ctx.destination);
+  // a light open-stadium reverb: early reflections off the stands, then a short diffuse tail
+  verb = ctx.createConvolver();
+  const L = Math.floor(ctx.sampleRate * 1.1), ir = ctx.createBuffer(2, L, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 3.2) * 0.5;
+    for (const ms of [38, 71, 104, 152]) { const k = Math.floor((ms + c * 7) * ctx.sampleRate / 1000); d[k] += 0.5 * Math.exp(-ms / 120); }
+  }
+  verb.buffer = ir;
+  const wet = ctx.createGain(); wet.gain.value = 0.16;
+  verb.connect(wet).connect(vol);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -21,7 +32,7 @@ export function initSound() {
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // filtered noise burst
-function noise(t, { type = 'bandpass', freq, q = 1, gain, attack = 0.001, decay }) {
+function noise(t, { type = 'bandpass', freq, q = 1, gain, attack = 0.001, decay, wet = true }) {
   const src = ctx.createBufferSource();
   src.buffer = noiseBuf;
   const f = ctx.createBiquadFilter();
@@ -31,12 +42,13 @@ function noise(t, { type = 'bandpass', freq, q = 1, gain, attack = 0.001, decay 
   g.gain.linearRampToValueAtTime(gain, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   src.connect(f).connect(g).connect(master);
+  if (wet && verb) g.connect(verb);
   src.start(t, Math.random() * 0.3);
   src.stop(t + attack + decay + 0.02);
 }
 
 // decaying sine partial (a resonance of the bat, a stump, the ball)
-function tone(t, { freq, gain, decay, drop = 1 }) {
+function tone(t, { freq, gain, decay, drop = 1, wet = true }) {
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(freq, t);
   if (drop !== 1) o.frequency.exponentialRampToValueAtTime(freq * drop, t + decay);
@@ -44,6 +56,7 @@ function tone(t, { freq, gain, decay, drop = 1 }) {
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
   o.connect(g).connect(master);
+  if (wet && verb) g.connect(verb);
   o.start(t);
   o.stop(t + decay + 0.02);
 }
@@ -63,6 +76,50 @@ export function batHit(power = 0.7, clean = true) {
   } else {
     tone(t, { freq: rnd(1500, 1700), gain: 0.3 * p, decay: 0.05 });
     tone(t, { freq: rnd(2600, 2900), gain: 0.15 * p, decay: 0.035 });
+  }
+}
+
+// Bat on ball, from what actually happened at contact.
+//  exit: ball speed off the bat (m/s); bat: bat speed (m/s)
+//  sweet: distance from the sweet spot along the blade (m, + towards the handle)
+//  edge: null | 'inside' | 'outside' | 'top' | 'bottom'; soft: a block (soft hands)
+// A middled hit: a sharp crack (the ball compressing on hard willow) and a short woody resonance
+// with a hollow knock. Towards the toe or the splice the bat's low bending modes ring on (the
+// "sting" a batter feels in the hands) and the crack dulls. An edge is a thin click with a quick
+// high ring. A block is a soft, dead "dok".
+export function batImpact({ exit = 25, bat = 15, sweet = 0, edge = null, soft = false } = {}) {
+  if (!ready()) return;
+  const t = ctx.currentTime;
+  const p = Math.max(0.2, Math.min(1, (exit + bat * 0.5) / 45));
+  const off = Math.min(1, Math.abs(sweet) / 0.2);           // 0 = middle .. 1 = toe / splice
+  const towardsHandle = sweet > 0;
+  if (edge) {
+    const thick = edge === 'top' || edge === 'bottom';
+    noise(t, { type: 'highpass', freq: thick ? 2500 : 4200, gain: 0.55 * p, decay: thick ? 0.025 : 0.014 });
+    tone(t, { freq: rnd(2100, 2500) * (thick ? 0.7 : 1), gain: 0.26 * p, decay: 0.06 });
+    tone(t, { freq: rnd(3300, 3700), gain: 0.12 * p, decay: 0.04 });
+    if (thick) tone(t, { freq: rnd(140, 170), gain: 0.25 * p, decay: 0.18, drop: 0.96 }); // the blade buzzing
+    return;
+  }
+  if (soft) {
+    noise(t, { type: 'lowpass', freq: 1300, gain: 0.55 * p + 0.15, decay: 0.035 });
+    tone(t, { freq: rnd(380, 430), gain: 0.32, decay: 0.06, drop: 0.95 });
+    tone(t, { freq: rnd(180, 200), gain: 0.18, decay: 0.05 });
+    return;
+  }
+  const clean = 1 - off;
+  // the crack: a very short broadband transient, brighter and louder the cleaner and harder the hit
+  noise(t, { type: 'highpass', freq: 1800 + 1400 * clean, gain: (0.45 + 0.55 * clean) * p, decay: 0.006 + 0.004 * clean });
+  noise(t, { freq: rnd(1400, 1800) - 500 * off, q: 1.1, gain: 0.85 * p, decay: 0.035 + 0.02 * off });
+  // the body of the sound: the willow's resonances
+  tone(t, { freq: rnd(560, 620) - 120 * off, gain: (0.5 * clean + 0.15) * p, decay: 0.1, drop: 0.97 });
+  tone(t, { freq: rnd(1150, 1260), gain: 0.28 * clean * p, decay: 0.06 });
+  tone(t, { freq: rnd(205, 235), gain: 0.22 * p, decay: 0.08 });
+  // off the middle: the bat's bending modes ring on (lower and longer towards the toe)
+  if (off > 0.25) {
+    const k = (off - 0.25) / 0.75;
+    tone(t, { freq: (towardsHandle ? rnd(150, 175) : rnd(118, 135)), gain: 0.4 * k * p, decay: 0.22 + 0.12 * k, drop: 0.98 });
+    tone(t, { freq: (towardsHandle ? rnd(470, 520) : rnd(400, 440)), gain: 0.2 * k * p, decay: 0.14 });
   }
 }
 
@@ -226,6 +283,7 @@ function whistle(t, gain) {
   g.gain.setValueAtTime(gain, t + d - 0.05);
   g.gain.exponentialRampToValueAtTime(0.0001, t + d);
   o.connect(g).connect(master);
+  if (wet && verb) g.connect(verb);
   o.start(t); vib.start(t); o.stop(t + d + 0.02); vib.stop(t + d + 0.02);
 }
 
