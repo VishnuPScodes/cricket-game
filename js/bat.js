@@ -142,6 +142,9 @@ export class Bat {
     this.omegaMax = BAT_SPEED / (BAT.arm + BAT.sweet * this.pitchSens);
     // the face turn is per millisecond early/late, whatever the difficulty's swing rate
     this.dirScale = OMEGA_REF / this.omegaMax;
+    // the window inside which the batter's instinct rescues a mistimed swing (s); outside it the
+    // full error stands, so a badly timed press really misses
+    this.timingWindow = diff.timingWindow ?? 0.06;
   }
 
   reset() {
@@ -206,7 +209,10 @@ export class Bat {
   start(timingError = 0, assist = 0) {
     if (this.started) return false;
     this.started = this.swinging = true;
-    const corr = Math.abs(timingError) < 0.12 ? timingError * assist : 0;
+    // the assist fades out towards the edge of the difficulty's timing window
+    const W = this.timingWindow || 0.06, e = Math.abs(timingError);
+    const fade = 1 - clamp((e - 0.6 * W) / (0.4 * W), 0, 1);
+    const corr = timingError * assist * fade * fade * (3 - 2 * fade);
     // A horizontal bat (pull, cut, sweep) is aimed by where the swing is when it meets the ball:
     // early and the bat has come further round (leg side), late and it is still behind (off side
     // / finer). It is turned as a whole about the ideal contact point, decided as the swing goes.

@@ -136,29 +136,29 @@ const BOWL = {
 //       absent = the bat keeps the physics path (its own follow-through)
 //  freeze: no follow-through, the bat stops just after contact and is held (blocks, dabs); give: soft hands (m)
 //  hold seconds the finish is held before relaxing.  rev: the hands swap on the handle (reverse sweep)
-const BS_STANCE = { yaw: 0.08, tw: 0.06, lean: 0.24, wf: 0.48, drop: -0.02, knee: 0, roll: 0, head: 0 };
-const BS_BACKLIFT = { yaw: 0.0, tw: -0.1, lean: 0.26, wf: 0.42, drop: 0.0, knee: 0, roll: 0, head: 0 };
+const BS_STANCE = { yaw: 0.08, tw: 0.06, lean: 0.36, wf: 0.48, drop: 0, knee: 0, roll: 0, head: 0 };
+const BS_BACKLIFT = { yaw: 0.0, tw: -0.1, lean: 0.34, wf: 0.42, drop: 0.02, knee: 0, roll: 0, head: 0 };
 const BS_RELAX = { yaw: 0.4, tw: 0.1, lean: 0.14, wf: 0.5, drop: -0.05, knee: 0, roll: 0, head: 0 };
 const E_DRIVE = { eL: [[1, 0.7, 0.1], [0.3, 1, -0.6]], eR: [[-0.3, -1, 0.3], [0.6, -0.4, 0.8]] };
 const E_FLAT = { eL: [[0.6, -0.3, 0.6], [0.1, -0.2, -1]], eR: [[-0.6, -1, 0.1], [0.2, -1, 0.4]] };
 const BAT_STYLE = {
-  'straight drive': { ...E_DRIVE, C: { yaw: 0.28, tw: 0.08, lean: 0.39, wf: 0.75, drop: 0.03 }, F: { yaw: 0.6, tw: 0.3, lean: 0.33, wf: 0.85, drop: 0.02 },
+  'straight drive': { ...E_DRIVE, C: { yaw: 0.28, tw: 0.08, lean: 0.48, wf: 0.75, drop: 0.03 }, F: { yaw: 0.6, tw: 0.3, lean: 0.4, wf: 0.85, drop: 0.02 },
     fin: { H: [0.18, 0.95, -0.08], toe: [-0.45, 0.35, -0.82], face: [0.3, 1, 0.3] }, hold: 0.75 },
-  'cover drive': { ...E_DRIVE, C: { yaw: -0.06, tw: -0.18, lean: 0.41, wf: 0.78, drop: 0.04, roll: 0.1 }, F: { yaw: 0.3, tw: 0.15, lean: 0.34, wf: 0.85, drop: 0.03 },
+  'cover drive': { ...E_DRIVE, C: { yaw: -0.06, tw: -0.18, lean: 0.5, wf: 0.78, drop: 0.04, roll: 0.1 }, F: { yaw: 0.3, tw: 0.15, lean: 0.42, wf: 0.85, drop: 0.03 },
     fin: { H: [0.12, 0.92, 0.05], toe: [-0.55, 0.3, -0.75], face: [0.4, 1, 0.5] }, hold: 0.75 },
-  'on drive': { ...E_DRIVE, C: { yaw: 0.55, tw: 0.2, lean: 0.38, wf: 0.75, drop: 0.03 }, F: { yaw: 0.85, tw: 0.4, lean: 0.31, wf: 0.85 },
+  'on drive': { ...E_DRIVE, C: { yaw: 0.55, tw: 0.2, lean: 0.46, wf: 0.75, drop: 0.03 }, F: { yaw: 0.85, tw: 0.4, lean: 0.38, wf: 0.85 },
     fin: { H: [0.15, 0.95, -0.2], toe: [-0.3, 0.35, -0.9], face: [0.2, 1, 0] }, hold: 0.7 },
-  'inside-out': { ...E_DRIVE, C: { yaw: -0.05, tw: -0.22, lean: 0.39, wf: 0.7, drop: 0.02 }, F: { yaw: 0.35, tw: 0.2, lean: 0.25, wf: 0.8 },
+  'inside-out': { ...E_DRIVE, C: { yaw: -0.05, tw: -0.22, lean: 0.48, wf: 0.7, drop: 0.02 }, F: { yaw: 0.35, tw: 0.2, lean: 0.25, wf: 0.8 },
     fin: { H: [0.14, 1.0, 0.02], toe: [-0.6, 0.25, -0.75], face: [0.4, 1, 0.5] }, hold: 0.8 },
-  'leg glance': { eL: [[1, 0.4, 0.3], [1, 0.3, 0]], eR: [[-0.4, -1, 0.3], [-0.3, -1, 0.2]], C: { yaw: 0.35, tw: 0.25, lean: 0.41, wf: 0.7 }, F: { yaw: 0.45, tw: 0.3, lean: 0.39, wf: 0.72 },
+  'leg glance': { eL: [[1, 0.4, 0.3], [1, 0.3, 0]], eR: [[-0.4, -1, 0.3], [-0.3, -1, 0.2]], C: { yaw: 0.35, tw: 0.25, lean: 0.5, wf: 0.7 }, F: { yaw: 0.45, tw: 0.3, lean: 0.48, wf: 0.72 },
     freeze: 0.25, give: 0.02, hold: 0.55 },
-  'forward defence': { eL: [[1, 0.6, 0.2], [1, 0.6, 0.2]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], C: { yaw: 0.12, tw: 0.0, lean: 0.51, wf: 0.78, drop: 0.05 }, F: { yaw: 0.12, tw: 0.0, lean: 0.51, wf: 0.78, drop: 0.05 },
+  'forward defence': { eL: [[1, 0.6, 0.2], [1, 0.6, 0.2]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], C: { yaw: 0.12, tw: 0.0, lean: 0.62, wf: 0.78, drop: 0.05 }, F: { yaw: 0.12, tw: 0.0, lean: 0.62, wf: 0.78, drop: 0.05 },
     freeze: 0.1, give: 0.04, hold: 0.45 },
   'back defence': { eL: [[1, 0.8, 0.1], [1, 0.8, 0.1]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], C: { yaw: 0.25, tw: 0.0, lean: 0.25, wf: 0.25, drop: -0.04 }, F: { yaw: 0.25, tw: 0.0, lean: 0.25, wf: 0.25, drop: -0.04 },
     freeze: 0.1, give: 0.04, hold: 0.45 },
-  'square cut': { ...E_FLAT, C: { yaw: 0.15, tw: -0.3, lean: 0.26, wf: 0.3, drop: 0.02, roll: 0.15 }, F: { yaw: 0.45, tw: 0.25, lean: 0.25, wf: 0.4 },
+  'square cut': { ...E_FLAT, C: { yaw: 0.15, tw: -0.3, lean: 0.32, wf: 0.3, drop: 0.02, roll: 0.15 }, F: { yaw: 0.45, tw: 0.25, lean: 0.25, wf: 0.4 },
     fin: { H: [0.25, 0.42, 0.28], toe: [-0.25, -0.2, -0.95], face: [0, -1, 0.2] }, hold: 0.6 },
-  'late cut': { ...E_FLAT, C: { yaw: 0.05, tw: -0.4, lean: 0.33, wf: 0.3, drop: 0.04, roll: 0.15 }, F: { yaw: 0.05, tw: -0.4, lean: 0.34, wf: 0.32, drop: 0.05 },
+  'late cut': { ...E_FLAT, C: { yaw: 0.05, tw: -0.4, lean: 0.4, wf: 0.3, drop: 0.04, roll: 0.15 }, F: { yaw: 0.05, tw: -0.4, lean: 0.42, wf: 0.32, drop: 0.05 },
     freeze: 0.3, give: 0.02, hold: 0.5 },
   'upper cut': { eL: [[0.6, -0.2, 0.6], [0.4, 0.6, 0.6]], eR: [[-0.6, -1, 0.1], [-0.4, -1, 0.3]], C: { yaw: 0.2, tw: -0.25, lean: 0.05, wf: 0.3, drop: -0.03, roll: 0.15 }, F: { yaw: 0.35, tw: -0.05, lean: 0.0, wf: 0.32, drop: -0.04, head: -0.2 },
     fin: { H: [0.0, 0.68, 0.5], toe: [-0.15, 0.4, 0.9], face: [0.2, 1, -0.3] }, hold: 0.6 },
@@ -166,13 +166,13 @@ const BAT_STYLE = {
     fin: { H: [-0.12, 0.5, -0.32], toe: [-0.75, 0.0, -0.4], face: [0, -1, 0.3] }, hold: 0.6 },
   hook: { ...E_FLAT, C: { yaw: 1.05, tw: 0.45, lean: 0.05, wf: 0.28, drop: -0.03, roll: -0.1 }, F: { yaw: 1.5, tw: 0.6, lean: 0.02, wf: 0.35, head: -0.15 },
     fin: { H: [-0.1, 0.82, -0.3], toe: [-0.45, 0.25, -0.85], face: [0, -1, 0.2] }, hold: 0.6 },
-  sweep: { eL: [[0.6, -0.4, 0.5], [0.1, -0.3, -1]], eR: [[-0.4, -1, 0.2], [0.2, -1, 0.3]], C: { yaw: 0.5, tw: 0.25, lean: 0.49, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: 0.8, tw: 0.5, lean: 0.45, wf: 0.66, drop: 0.05, knee: 1 },
+  sweep: { eL: [[0.6, -0.4, 0.5], [0.1, -0.3, -1]], eR: [[-0.4, -1, 0.2], [0.2, -1, 0.3]], C: { yaw: 0.5, tw: 0.25, lean: 0.6, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: 0.8, tw: 0.5, lean: 0.55, wf: 0.66, drop: 0.05, knee: 1 },
     fin: { H: [0.05, 0.12, -0.38], toe: [-0.7, -0.05, -0.6], face: [0, -1, 0.3] }, hold: 0.6 },
-  'slog sweep': { eL: [[0.6, -0.4, 0.5], [0.2, 0.8, -0.6]], eR: [[-0.4, -1, 0.2], [0.4, -0.6, 0.6]], C: { yaw: 0.6, tw: 0.3, lean: 0.45, wf: 0.66, drop: 0.04, knee: 1 }, F: { yaw: 1.1, tw: 0.6, lean: 0.29, wf: 0.62, drop: 0.02, knee: 0.9 },
+  'slog sweep': { eL: [[0.6, -0.4, 0.5], [0.2, 0.8, -0.6]], eR: [[-0.4, -1, 0.2], [0.4, -0.6, 0.6]], C: { yaw: 0.6, tw: 0.3, lean: 0.55, wf: 0.66, drop: 0.04, knee: 1 }, F: { yaw: 1.1, tw: 0.6, lean: 0.35, wf: 0.62, drop: 0.02, knee: 0.9 },
     fin: { H: [0.0, 0.9, -0.25], toe: [-0.55, 0.55, 0.3], face: [0, 0.3, -1] }, hold: 0.75 },
-  'reverse sweep': { rev: true, eL: [[0.5, -1, 0.2], [0.4, -1, 0.5]], eR: [[0.2, -0.4, -1], [0.1, -0.3, -1]], C: { yaw: 0.2, tw: -0.3, lean: 0.49, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: -0.05, tw: -0.55, lean: 0.45, wf: 0.66, drop: 0.05, knee: 1 },
+  'reverse sweep': { rev: true, eL: [[0.5, -1, 0.2], [0.4, -1, 0.5]], eR: [[0.2, -0.4, -1], [0.1, -0.3, -1]], C: { yaw: 0.2, tw: -0.3, lean: 0.6, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: -0.05, tw: -0.55, lean: 0.55, wf: 0.66, drop: 0.05, knee: 1 },
     fin: { H: [0.12, 0.18, 0.38], toe: [-0.5, 0.0, 0.85], face: [0, -1, -0.3] }, hold: 0.6 },
-  scoop: { eL: [[0.6, -1, 0.3], [0.6, -0.6, 0.6]], eR: [[-0.2, -1, 0.3], [-0.2, -1, 0.3]], C: { yaw: 0.2, tw: 0.05, lean: 0.33, wf: 0.6, drop: 0.24, knee: 0.35 }, F: { yaw: 0.2, tw: 0.05, lean: 0.25, wf: 0.58, drop: 0.24, knee: 0.35, head: -0.3 },
+  scoop: { eL: [[0.6, -1, 0.3], [0.6, -0.6, 0.6]], eR: [[-0.2, -1, 0.3], [-0.2, -1, 0.3]], C: { yaw: 0.2, tw: 0.05, lean: 0.4, wf: 0.6, drop: 0.24, knee: 0.35 }, F: { yaw: 0.2, tw: 0.05, lean: 0.25, wf: 0.58, drop: 0.24, knee: 0.35, head: -0.3 },
     fin: { H: [0.32, 0.55, 0.05], toe: [0.75, 0.55, -0.1], face: [-0.3, 1, 0] }, hold: 0.6 },
 };
 function batStyle(name) {
@@ -373,8 +373,7 @@ export class Animator {
       x: bx, z: bz, yaw: Math.PI / 2,
       // (the hips stay between the feet; the head gets over the front knee through the spine lean)
       hipX: lerp(bL[0], fL[0], 0.25 + 0.4 * V.wf) + 0.06, hipZ: lerp(bL[2], fL[2], 0.25 + 0.4 * V.wf) - 0.1,
-      // an athletic stance: knees soft, not squatting (standing hip height is ~0.99 m)
-      hipY: 0.925 - 0.025 * trig - 0.09 * k + 0.03 * kb - V.drop - 0.33 * V.knee - 0.02 * fl,
+      hipY: 0.865 - 0.025 * trig - 0.08 * k + 0.03 * kb - V.drop - 0.3 * V.knee - 0.02 * fl,
       hipYaw: V.yaw, hipRoll: -0.06 * k, hipPitch: 0.2 - 0.08 * k + 0.12 * V.knee,
       twist: V.tw,
       footR: bL, footL: fL,
@@ -490,11 +489,10 @@ export class Animator {
     const search = () => {
       ch.setFK({ ...p, lean: 0, roll: 0 });
       let best = Infinity;
-      // a batter's back stays within about -10..40 degrees forward, and barely bends sideways
-      for (let i = 0; i <= 15; i++) {
-        const lean = -0.18 + i * 0.058;
+      for (let i = 0; i <= 14; i++) {
+        const lean = -0.26 + i * 0.08;
         for (let j = 0; j <= 10; j++) {
-          const roll = -0.3 + j * 0.06;
+          const roll = -0.5 + j * 0.1;
           ch.spine.rotation.x = lean; ch.spine.rotation.z = roll;
           ch.spine.updateMatrixWorld(true);
           ch.mk.sL.getWorldPosition(sL); ch.mk.sR.getWorldPosition(sR);
@@ -502,8 +500,8 @@ export class Animator {
           sc.addVectors(sL, sR).multiplyScalar(0.5);
           const dL = sL.distanceTo(top), dR = sR.distanceTo(bot), dC = sc.distanceTo(mid);
           const cost = 12 * Math.max(0, dL - 0.54) ** 2 + 12 * Math.max(0, dR - 0.54) ** 2
-            + 0.5 * (dC - 0.38) ** 2 + 0.7 * (lean - V.lean) ** 2 + 1.2 * (roll - V.roll) ** 2
-            + 1.0 * dH * dH;   // head steady (towards a natural head position, see below)
+            + 0.5 * (dC - 0.38) ** 2 + 0.15 * (lean - V.lean) ** 2 + 0.15 * (roll - V.roll) ** 2
+            + 3 * dH * dH;   // head still
           if (cost < best) { best = cost; R.l = lean; R.r = roll; R.ex = Math.max(dL, dR) - 0.55; R.cx = mid.x - sc.x; R.cz = mid.z - sc.z; }
         }
       }
@@ -528,10 +526,7 @@ export class Animator {
     this.lean = lerp(this.lean, bl, kk); this.roll = lerp(this.roll, br, kk);
     p.lean = this.lean - 0.1 * fl; p.roll = this.roll;
     ch.pose(p);
-    // the head reference drifts slowly towards where the head naturally is for this pose, so the
-    // head stays steady through the fast downswing without ever ratcheting lower and lower
-    ch.head.getWorldPosition(t.a);
-    if (!B.hd) B.hd = t.a.clone(); else B.hd.lerp(t.a, 1 - Math.exp(-dt * 6));
+    ch.head.getWorldPosition(B.hd ??= V3());
     // ---- head: eyes level and still, on the bowler's hand in the run-up and on the ball after release
     if (g.state !== 'menu') {
       const look = g.state === 'runup' ? this.S.bowler.handW.R : t.a.set(g.ball.p.x, g.ball.p.y, g.ball.p.z);

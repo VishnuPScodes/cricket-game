@@ -287,12 +287,6 @@ export class Game {
       bf.backT = mode === 'down' ? { x: bf.frontT.x - 0.05, z: fz + 0.5 } : { ...STANCE.back };
       // inside-out: step away to leg to free the arms, the back foot goes first
       if (def?.stepLeg) bf.backT = { x: Math.min(bf.backT.x, bf.frontT.x) - 0.12, z: bf.backT.z };
-      // a real front-foot stride is about a metre: on a long reach the back foot drags forward on its
-      // toe rather than the legs splitting (the pads follow, so LBW sees the same feet)
-      if (mode === 'front' && !kneel) {
-        const dx = bf.backT.x - bf.frontT.x, dz = bf.backT.z - bf.frontT.z, d = Math.hypot(dx, dz), MAX = 0.98;
-        if (d > MAX) bf.backT = { x: bf.frontT.x + (dx * MAX) / d, z: bf.frontT.z + (dz * MAX) / d };
-      }
     } else if (mode === 'back') {
       // back and across: the back foot goes towards off stump, the front foot follows
       const hx = def && HORIZONTAL(def) ? 0.28 : 0.32;
@@ -387,6 +381,14 @@ export class Game {
     const p = this.shotPlan;
     // + = late: the bat needs longer to reach the contact angle than the ball needs to arrive
     this.pressErr = p ? p.ttc - p.tRem : this.t - (this.flightTime - this.bat.timeToContact());
+    // Timing and judgement go together: a well-timed press also reads the line and bounce well,
+    // a badly timed one misjudges them more. So perfect timing reliably finds the middle of the bat.
+    if (p && this.shotNoise && this.noise?.judged && !this.bat.started) {
+      const q = clamp(0.3 + Math.abs(this.pressErr) / 0.03, 0.3, 1.6);
+      const n = this.noise || { x: 0, y: 0 };
+      const aim = { x: n.x * q + (this.shotNoise.x - n.x), y: n.y * q + (this.shotNoise.y - n.y) };
+      this.bat.aimAt(this.pred, p.def.yaw, p.def, aim);
+    }
     this.bat.start(this.pressErr, this.cfg.timingAssist);
   }
 
@@ -498,7 +500,7 @@ export class Game {
     this.stats?.speeds?.push(Math.round(d.speedKmh));
     this.emit?.('delivery', { bowler: d.bowler, kind: d.kind, speedKmh: d.speedKmh, variation: d.variation, pitch: d.pitch });
     const sd = this.cfg.noise;
-    this.noise = { x: gauss() * sd, y: gauss() * sd * 1.5 };
+    this.noise = { x: gauss() * sd, y: gauss() * sd * 1.5, judged: true };   // the batter's random misreading
     this.retarget();
     this.state = 'play';
     this.t = 0;

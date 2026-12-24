@@ -14,17 +14,17 @@ export const DIFFICULTY = {
   easy: {
     pace: [128, 134], spinChance: 0, spinSpeed: [80, 86], spinRps: [16, 20],
     line: [0.02, 0.16], len: [4.5, 7.0], seamPresentation: 0.35, seam: 0, special: 0, noBall: 0.02,
-    pitchSens: 0.4, yawSens: 0.18, noise: 0, timingAssist: 0.65,
+    pitchSens: 0.4, yawSens: 0.18, noise: 0, timingAssist: 0.57, timingWindow: 0.075,
   },
   medium: {
     pace: [124, 142], spinChance: 0.25, spinSpeed: [80, 90], spinRps: [20, 26],
     line: [-0.12, 0.32], len: [2.5, 8.5], seamPresentation: 0.75, seam: 0.25, special: 0.1, noBall: 0.03,
-    pitchSens: 0.65, yawSens: 0.35, noise: 0.015, timingAssist: 0.35,
+    pitchSens: 0.65, yawSens: 0.35, noise: 0.015, timingAssist: 0.33, timingWindow: 0.055,
   },
   hard: {
     pace: [134, 152], spinChance: 0.2, spinSpeed: [84, 95], spinRps: [24, 30],
     line: [-0.22, 0.5], len: [1.8, 9.5], seamPresentation: 1.0, seam: 0.5, special: 0.22, noBall: 0.04,
-    pitchSens: 0.9, yawSens: 0.55, noise: 0.03, timingAssist: 0.1,
+    pitchSens: 0.9, yawSens: 0.55, noise: 0.03, timingAssist: 0.08, timingWindow: 0.04,
   },
 };
 
