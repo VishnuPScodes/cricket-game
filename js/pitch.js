@@ -2,17 +2,17 @@
 // surface under the ball at every bounce/roll (restitution e, grip mu, seam and turn multipliers).
 //   e          bounce (restitution of the vertical speed)
 //   mu         grip (Coulomb friction at the contact point: slows the ball, lets spin bite)
-//   seam       multiplier on seam movement off the pitch
+//   seam       multiplier on seam movement off the pitch (swing is purely aerodynamic: no pitch factor)
 //   turn       multiplier on the sideways part of the friction impulse (how much spin turns)
 //   varBounce  chance per ball of variable bounce (a shooter or one that rears off a length)
 //   wearRate   how quickly the surface breaks up over the match
 import { PITCH } from './physics.js';
 
 export const PITCH_TYPES = {
-  green: { name: 'green', label: 'Green seamer', e: 0.56, mu: 0.20, seam: 1.7, turn: 1.1, swing: 1.1, varBounce: 0.02, wearRate: 0.5 },
-  flat:  { name: 'flat',  label: 'Flat road',    e: 0.52, mu: 0.20, seam: 0.7, turn: 1.2, swing: 0.9, varBounce: 0.01, wearRate: 0.6 },
-  dry:   { name: 'dry',   label: 'Dry',          e: 0.50, mu: 0.25, seam: 0.9, turn: 1.8, swing: 1.0, varBounce: 0.04, wearRate: 1.0 },
-  dusty: { name: 'dusty', label: 'Dusty turner', e: 0.47, mu: 0.30, seam: 0.8, turn: 2.6, swing: 1.0, varBounce: 0.07, wearRate: 1.4 },
+  green: { name: 'green', label: 'Green seamer', e: 0.56, mu: 0.20, seam: 1.7, turn: 1.1, varBounce: 0.02, wearRate: 0.5 },
+  flat:  { name: 'flat',  label: 'Flat road',    e: 0.52, mu: 0.20, seam: 0.7, turn: 1.2, varBounce: 0.01, wearRate: 0.6 },
+  dry:   { name: 'dry',   label: 'Dry',          e: 0.50, mu: 0.25, seam: 0.9, turn: 1.8, varBounce: 0.04, wearRate: 1.0 },
+  dusty: { name: 'dusty', label: 'Dusty turner', e: 0.47, mu: 0.30, seam: 0.8, turn: 2.6, varBounce: 0.07, wearRate: 1.4 },
 };
 
 // Footmarks / rough: bowlers following through scuff the surface about 0.3-1.0 m outside the

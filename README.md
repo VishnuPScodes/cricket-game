@@ -12,7 +12,7 @@ Pick a difficulty, set a target and chase it down before your overs or wickets r
 
 - **A realistic, generated ball:** a high-detail cricket ball built in code (no image files): pebbled leather, a raised seam with six rows of twisted cream stitching, quarter seams, lacquer shine and a gold maker's stamp. It ages through the innings (lacquer wears off, scuffs, grass and dust, dirty stitching, one side kept polished). The seam follows the physics, fast spin blurs the stitches into a pale ring, and its shadow is projected from the sun, or from all four floodlights at night.
 - **Length glimpse:** just as the bowler lets go, a soft glow briefly marks where the ball will pitch.
-- **Physics-driven gameplay:** quadratic air drag, Magnus force from spin, seam swing, and an impulse-based bounce with friction, so spinners really turn off the pitch.
+- **Physics-driven gameplay:** air drag that varies with Reynolds number, Magnus force from spin, swing from the seam's real orientation (conventional, reverse and contrast swing, after wind-tunnel data), and an impulse-based bounce with friction in which landing on the seam or the leather matters, so spinners really turn and seamers nip off the pitch.
 - **Arrow-key batting:** each arrow plays a shot in its direction, along the ground or, with Space, as a lofted power hit.
 - **Real bat–ball collision:** the ball (a sphere) hits the moving bat blade (a box), and the result depends on where it lands on the bat. Middle it for a clean strike or nick it for an edge.
 - **Varied bowling:** pace and spin deliveries aimed at chosen spots on the pitch, released at 130–150 km/h.
