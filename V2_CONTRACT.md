@@ -8,7 +8,7 @@
 |---|---|---|
 | `delivery` | `{ bowler, kind, speedKmh, variation, pitch }` at release | bowling (game.release) |
 | `shot` | `{ name, foot }` when a shot starts (foot: 'front'/'back'/'down'/'none') | batting |
-| `timing` | `{ ms, verdict }` verdict 'early'/'late'/'perfect'/'missed' | batting |
+| `timing` | `{ ms, verdict, dirDeg, shot }` verdict 'early'/'late'/'perfect'/'missed'; dirDeg 0 = straight, + leg side | batting |
 | `edge` | `{ kind }` 'inside'/'outside'/'top'/'bottom' | batting |
 | `appeal` | `{ kind }` 'lbw'/'caught'/'runout'/'stumped' | rules |
 | `decision` | `{ out, how, reason, tracking }` tracking = `{ pitch:{x,z}, impact:{x,y,z}, path:[{x,y,z}], hitting:bool, inLine:bool, pitchedInLine:bool }` (LBW) | rules/batting |

@@ -4,23 +4,35 @@
 
 ### ▶️ [Play now at cricket-game-sable.vercel.app](https://cricket-game-sable.vercel.app/)
 
-Pick a difficulty, set a target and chase it down before your overs or wickets run out. Every delivery is simulated with drag, spin, swing and bounce. Every shot comes from a real collision between the ball and the bat, so the result depends on your timing.
+Pick a format and difficulty, then chase the target before your overs or wickets run out. Every delivery is simulated with seam-driven swing, spin, drag and bounce. Every shot comes from a real collision between the ball and the bat, so where it goes depends on your footwork, your shot and your timing.
 
 ---
 
 ## ✨ Features
 
-- **A realistic, generated ball:** a high-detail cricket ball built in code (no image files): pebbled leather, a raised seam with six rows of twisted cream stitching, quarter seams, lacquer shine and a gold maker's stamp. It ages through the innings (lacquer wears off, scuffs, grass and dust, dirty stitching, one side kept polished). The seam follows the physics, fast spin blurs the stitches into a pale ring, and its shadow is projected from the sun, or from all four floodlights at night.
-- **Length glimpse:** just as the bowler lets go, a soft glow briefly marks where the ball will pitch.
-- **Physics-driven gameplay:** air drag that varies with Reynolds number, Magnus force from spin, swing from the seam's real orientation (conventional, reverse and contrast swing, after wind-tunnel data), and an impulse-based bounce with friction in which landing on the seam or the leather matters, so spinners really turn and seamers nip off the pitch.
-- **Arrow-key batting:** each arrow plays a shot in its direction, along the ground or, with Space, as a lofted power hit.
-- **Real bat–ball collision:** the ball (a sphere) hits the moving bat blade (a box), and the result depends on where it lands on the bat. Middle it for a clean strike or nick it for an edge.
-- **Varied bowling:** pace and spin deliveries aimed at chosen spots on the pitch, released at 130–150 km/h.
-- **Full match rules:** bowled, caught, LBW, wides, no-balls, fours, sixes and runs worked out from fielding time.
-- **Procedural stadium:** a striped outfield, floodlights, tiered stands with a crowd, ad boards and sight screens, all generated in code.
-- **Animated players:** skinned human models in team kit, driven by a procedural animation rig (IK limbs). The batsman has a realistic stance, backlift, stride and follow-through, alongside a bowler with a full run-up and action, fielders, a keeper and an umpire.
-- **Impact sounds:** bat on ball (a deep "tock" when middled, a thin click off the edge), the ball pitching, pads, stumps and bails, and catches. All are synthesised with Web Audio; there are no audio files.
-- **Minimal broadcast-style HUD:** score, overs, target, runs needed and balls left, and nothing else.
+**Batting**
+- **Real shots:** straight, cover, on and inside-out drives, defence, cut, late cut, upper cut, pull, hook, glance, sweep, slog sweep, reverse sweep and scoop, plus leaving the ball. Each one is chosen from your keys, footwork and where the ball arrives.
+- **Timing aims the shot:** early goes more to the leg side, late more to the off side or finer, and power peaks at perfect timing. A flash after each ball shows how early or late you were.
+- **Footwork:** front foot, back foot or down the pitch, with a real stride; the pads follow the feet, so LBW is judged on where your legs actually are.
+- **Real bat–ball collision:** middle it, edge it (inside, outside, top or bottom), or play on.
+- **Length glimpse:** just as the bowler lets go, a soft blue glow briefly marks where the ball will pitch.
+
+**Ball and bowling**
+- **A realistic, generated ball:** built entirely in code with pebbled leather, a raised seam with six rows of twisted cream stitching, quarter seams, lacquer shine and a gold stamp. It ages through the innings: the lacquer wears off and it picks up scuffs, grass and dust, with one side kept polished. In flight the seam angle follows the physics, and fast spin blurs the stitches into a pale ring.
+- **Seam aerodynamics:** conventional, reverse and contrast swing worked out from the seam's angle and the ball's speed (after wind-tunnel data); air drag that changes with speed; spin that turns off the pitch; and a bounce that differs depending on whether the ball lands on the seam or the leather.
+- **Pitches and weather:** green, flat, dry or dusty, wearing as the match goes on, plus wind and cloud.
+- **Seven fictional bowlers:** pace and spin, left- and right-arm, over and round the wicket, with slower balls, cutters, yorkers, bouncers, wobble-seam, googlies and more. On Hard they bowl to a plan.
+
+**Match**
+- **Formats:** T20 and ODI with powerplays, or a custom chase.
+- **Running and fielding:** you call your own runs (or turn on auto-run), with a non-striker, throws and run-outs. Fielders dive, misfield and drop catches, and the field changes with the situation.
+- **Full rules:** bowled, caught, LBW, run out, wides, no-balls with free hits, byes, leg-byes and overthrows, and an umpire who can get it wrong, plus DRS reviews with ball tracking.
+
+**Look and sound**
+- **Stadium and lighting:** a generated stadium with a muted, realistic crowd, haze that gives depth, sky lighting and a gentle colour grade for day, dusk and night under floodlights. The ball's shadow falls along the sun, or four ways under the floodlights.
+- **Players:** skinned human models with lifelike batting animation (stance, trigger, backlift, stride, follow-through), better skin, eyes and hair, a bowler with a full run-up and action, fielders, a keeper and an umpire who gives signals.
+- **Sound:** synthesised with Web Audio, with no audio files. The bat sounds different depending on where the ball hits it (a crack off the middle, a sting off the toe, a click off the edge), plus a crowd that reacts.
+- **Minimal HUD:** score, target, bowler and speed, batters, a timing flash, and the wagon wheel and pitch map between overs.
 
 ## 🎮 Controls
 
@@ -88,30 +100,45 @@ Headless tests run in Node with no browser needed:
 npm test
 ```
 
-- `tests/physics-test.js`: sanity checks for ball flight, bounce and bat collisions
-- `tests/game-test.js`: simulates full matches with a bot batsman at every difficulty
+- `tests/physics-test.js`: ball flight, bounce and bat collisions
+- `tests/ball-aero-test.js`: seam aerodynamics (swing curves, reverse swing, seam vs leather bounce, speed loss)
+- `tests/bowling-test.js`: deliveries, pitch types, ball ageing and the bowling planner
+- `tests/batting-test.js`: every shot, timing-to-direction, edges and LBW
+- `tests/game-test.js`: full matches with a bot batter at every difficulty
+- `tests/rules-test.js`: running, run-outs, free hits, field settings, umpire and DRS
 
 ## 📁 Project Structure
 
 ```
-├── index.html        # Page shell, menu, HUD, import map
-├── style.css         # UI styling
+├── index.html          # Page shell, menu, HUD, import map
+├── style.css, broadcast.css
 ├── js/
-│   ├── main.js       # Renderer, game loop, input, camera
-│   ├── game.js       # Match state machine, rules, scoring, fielding
-│   ├── physics.js    # Ball flight, drag, spin, swing, bounce
-│   ├── bat.js        # Bat swing and collision
-│   ├── bowling.js    # Difficulty settings and delivery generation
-│   ├── scene.js      # Scene assembly
-│   ├── stadium.js    # Procedural stadium
-│   ├── models.js     # Player and bat models
-│   ├── anim.js       # Player animation
-│   ├── avatar.js     # Skinned player models driven by the animation rig
-│   ├── ui.js         # Menu, HUD, end screen
-│   ├── sound.js      # Synthesised impact sounds
-│   └── vec.js        # Vector maths helpers
-├── assets/models/    # Player model (glTF)
-└── tests/            # Headless physics and match tests
+│   ├── main.js         # Renderer, game loop, input, events -> HUD/sound/effects
+│   ├── game.js         # Match state machine, batting (shots, footwork, LBW)
+│   ├── rules.js        # Formats, extras, free hit, umpire, DRS
+│   ├── running.js      # Running between the wickets, throws, run-outs
+│   ├── fielding.js     # Field plans, catches, dives, misfields
+│   ├── physics.js      # Ball flight: seam aerodynamics, drag, Magnus, bounce
+│   ├── bowling.js      # Deliveries, variations, ball condition, planner
+│   ├── bowlers.js      # The seven fictional bowlers
+│   ├── pitch.js        # Pitch types and wear
+│   ├── bat.js          # Shot definitions, bat swing and collision
+│   ├── ball.js         # The generated ball, its spin blur, streak and shadows
+│   ├── look.js         # Sky lighting, haze, colour grade, pitch surface, skin/cloth
+│   ├── scene.js        # Scene assembly, time of day
+│   ├── stadium.js      # Generated stadium and crowd
+│   ├── models.js       # Player and bat models
+│   ├── avatar.js       # Skinned player models (with hair grown from the scalp)
+│   ├── anim.js         # Player animation and on-field reactions
+│   ├── camera.js       # Batting camera and ball follow
+│   ├── broadcast.js    # Overlays: over stats, DRS, timing flash, help
+│   ├── dust.js         # Pitch dust puffs
+│   ├── ui.js           # Menu, HUD, end screen
+│   ├── sound.js        # Synthesised sounds and crowd
+│   └── vec.js          # Vector maths helpers
+├── lab/                # Dev tools: ball design lab, batting pose lab (not deployed)
+├── assets/models/      # Player model (glTF)
+└── tests/              # Headless tests
 ```
 
 ## 🙏 Credits

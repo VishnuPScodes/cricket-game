@@ -148,3 +148,9 @@ Visual only (`anim.js` batter section); physics and timing are unchanged.
 
 ## Look pass (2026-12-24)
 `js/look.js` holds the visual look: a per-time-of-day sky environment map (PMREM) so materials are lit by the sky, FogExp2 haze for depth, a post chain (RenderPass, then OutputPass for tone mapping, then a grade pass for saturation, contrast, split toning and vignette; capped at 1.5x pixel ratio), a generated pitch per pitch type (`setPitchLook`, called at match start: clay mottling, shaved grass, warped crack network, footholes, guard mark, normal map), a willow grain shader for the bat, and skin/eye/cloth materials (`upgradeAvatarMaterials`). Hair is now grown from the head mesh's scalp (`buildScalpHair` in avatar.js) with a soft alpha hairline. Crowd colours are muted with shade under the upper tier and roof.
+
+## Batting posture and length guide (2026-12-24)
+- anim.js batter: the head-steady reference used to be last frame's head, which ratcheted the batter lower every frame until he bowed over the ball. It now drifts towards the pose's natural head position. The spine search is limited to about −10..40° forward with little sideways bend, and favours each shot's lean; the stance is taller.
+- game.js `setFoot`: a non-kneeling front-foot stride is capped at 0.98 m (the back foot drags forward), so long reaches don't split the legs; the pads use the same feet.
+- Length guide (scene.js `lengthGuide`): a blue glow with a dark edge (radius 0.46 m), changed from pale yellow, which vanished on the lighter pitch after the look pass. Timing is unchanged: the last 0.25 s of the run-up until the bounce.
+- Workflow: finished, tested work is pushed to `main` straight away (Vercel deploys from it).
