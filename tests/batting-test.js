@@ -75,12 +75,16 @@ const CASES = [
   { shot: 'inside-out', dirs: ['right'], powers: [true], del: { length: 3.2, line: -0.08 }, dir: [-65, -20] },
   { shot: 'inside-out', dirs: ['up', 'right'], powers: [true], del: { length: 3.2, line: 0.05 }, dir: [-65, -20] },
   { shot: 'scoop', dirs: ['scoop'], powers: [false], del: { length: 2.0, line: 0.05 }, behind: true },
+  // flick off the pads, back-foot punch and back-foot drive
+  { shot: 'flick', dirs: ['left'], del: { length: 3.2, line: -0.17 }, dir: [30, 95] },
+  { shot: 'back-foot punch', dirs: ['right'], foot: 'back', del: { length: 8.0, line: 0.15 }, dir: [-95, -25] },
+  { shot: 'back-foot drive', dirs: ['up'], foot: 'back', del: { length: 8.0, line: 0.05 }, dir: [-25, 25] },
   { shot: 'forward defence', dirs: ['down'], del: { length: 4.5, line: 0.08 }, maxKmh: 60 },
   { shot: 'back defence', dirs: ['down'], del: { length: 9.5, line: 0.08 }, maxKmh: 60 },
 ];
 for (const c of CASES) {
   for (const power of c.powers || (c.maxKmh || c.noLoft ? [false] : [false, true])) {
-    const r = bowl(delivery(c.del), { dirs: c.dirs, power, diff: 'easy' });
+    const r = bowl(delivery(c.del), { dirs: c.dirs, power, diff: 'easy', foot: c.foot || null });
     const s = shotResult(r);
     const name = r.g.batterShot;
     const tm = r.g.lastTiming;
@@ -205,6 +209,7 @@ function padBall(pitch, impact, v) {
 }
 
 // ---- 7. timing aims the shot: early -> leg side / squarer, late -> off side / finer ----
+seed = 777;   // reseeded: this section must not depend on how many random draws the sections above made
 // Raw press error (ms, + = late) vs the direction the ball left the bat (deg, 0 = straight, + = leg
 // side, +-180 = behind). Perfect timing gives the shot's nominal direction.
 const TIMING_OFFS = [-20, -15, -10, -5, 0, 5, 10, 15, 20];
@@ -292,6 +297,8 @@ const RISK = [
   ['reverse sweep', ['reverse'], false, 'spin, full', () => ({ length: rnd(2.8, 4.5), line: rnd(0, 0.3), kmh: rnd(78, 92), spin: true }), 'pace 140, full', () => ({ length: rnd(2.8, 4.5), line: rnd(0, 0.3), kmh: 140 })],
   ['upper cut', ['right'], true, 'short & wide', () => ({ length: rnd(12, 13.5), line: rnd(0.3, 0.5), kmh: 140 }), 'full & wide', () => ({ length: rnd(3, 5), line: rnd(0.3, 0.5), kmh: 140 })],
   ['inside-out', ['right'], true, 'full, stumps/leg', () => ({ length: rnd(2.5, 4.5), line: rnd(-0.12, 0.05) }), 'short', () => ({ length: rnd(10, 12), line: rnd(-0.12, 0.05) })],
+  ['back-foot punch', ['right'], false, 'short, off stump', () => ({ length: rnd(7.5, 9.5), line: rnd(0.05, 0.25) }), 'full', () => ({ length: rnd(1.5, 3), line: rnd(0.05, 0.25) })],
+  ['flick', ['left'], false, 'full, middle/leg', () => ({ length: rnd(2.5, 4.5), line: rnd(-0.22, -0.08) }), 'short', () => ({ length: rnd(10, 12), line: rnd(-0.22, -0.08) })],
   ['slog sweep', ['down', 'left'], true, 'spin, full', () => ({ length: rnd(2.8, 4.5), line: rnd(-0.1, 0.2), kmh: rnd(78, 92), spin: true }), 'short pace', () => ({ length: rnd(9.5, 12), line: rnd(-0.1, 0.2), kmh: 140 })],
 ];
 for (const [shot, dirs, power, okName, ok, badName, bad] of RISK) {
@@ -301,6 +308,17 @@ for (const [shot, dirs, power, okName, ok, badName, bad] of RISK) {
   check(a.hit >= 20, `${shot}: should mostly middle a suitable ball (${a.hit}/30)`);
   check(b.hit <= a.hit - 10, `${shot}: should be risky off the wrong ball (${b.hit} vs ${a.hit})`);
 }
+
+// ---- 9b. which keys play the new shots ----
+console.log('== shot choice for the new shots');
+check(chooseShot(['right'], 'back', { x: 0.15, y: 0.8 }) === 'back-foot punch', 'right, back foot, near off stump -> punch');
+check(chooseShot(['right'], 'back', { x: 0.5, y: 0.8 }) === 'square cut', 'right, back foot, wide -> cut');
+check(chooseShot(['right'], 'back', { x: 0.15, y: 1.2 }) === 'square cut', 'right, back foot, high -> cut');
+check(chooseShot(['up'], 'back', { x: 0.05, y: 0.9 }) === 'back-foot drive', 'up, back foot -> back-foot drive');
+check(chooseShot(['up'], 'front', { x: 0.05, y: 0.4 }) === 'straight drive', 'up, front foot -> straight drive');
+check(chooseShot(['left'], 'front', { x: -0.15, y: 0.4 }) === 'flick', 'left, full, middle/leg -> flick');
+check(chooseShot(['left'], 'front', { x: -0.45, y: 0.4 }) === 'leg glance', 'left, full, down leg -> glance');
+check(chooseShot(['left'], 'front', { x: 0.05, y: 0.4 }) === 'on drive', 'left, full, off stump -> on drive');
 
 // ---- 10. the scoop goes up and over the keeper ----
 console.log('== scoop over the keeper');

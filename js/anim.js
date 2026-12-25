@@ -143,11 +143,23 @@ const E_DRIVE = { eL: [[1, 0.7, 0.1], [0.3, 1, -0.6]], eR: [[-0.3, -1, 0.3], [0.
 const E_FLAT = { eL: [[0.6, -0.3, 0.6], [0.1, -0.2, -1]], eR: [[-0.6, -1, 0.1], [0.2, -1, 0.4]] };
 const BAT_STYLE = {
   'straight drive': { ...E_DRIVE, C: { yaw: 0.28, tw: 0.08, lean: 0.48, wf: 0.75, drop: 0.03 }, F: { yaw: 0.6, tw: 0.3, lean: 0.4, wf: 0.85, drop: 0.02 },
-    fin: { H: [0.18, 0.95, -0.08], toe: [-0.45, 0.35, -0.82], face: [0.3, 1, 0.3] }, hold: 0.75 },
+    fin: { H: [0.18, 0.95, -0.08], toe: [-0.45, 0.35, -0.82], face: [0.3, 1, 0.3] }, hold: 0.75,
+    FG: { yaw: 0.36, tw: 0.12, lean: 0.46, wf: 0.82, drop: 0.03 }, finG: { H: [0.42, 0.66, -0.02], toe: [0.6, 1, 0.02], face: [1, -0.6, 0] } },
   'cover drive': { ...E_DRIVE, C: { yaw: -0.06, tw: -0.18, lean: 0.5, wf: 0.78, drop: 0.04, roll: 0.1 }, F: { yaw: 0.3, tw: 0.15, lean: 0.42, wf: 0.85, drop: 0.03 },
-    fin: { H: [0.12, 0.92, 0.05], toe: [-0.55, 0.3, -0.75], face: [0.4, 1, 0.5] }, hold: 0.75 },
+    fin: { H: [0.12, 0.92, 0.05], toe: [-0.55, 0.3, -0.75], face: [0.4, 1, 0.5] }, hold: 0.75,
+    FG: { yaw: 0.06, tw: -0.08, lean: 0.48, wf: 0.82, drop: 0.04, roll: 0.08 }, finG: { H: [0.38, 0.64, 0.14], toe: [0.5, 1, 0.35], face: [0.6, -0.4, 0.8] } },
   'on drive': { ...E_DRIVE, C: { yaw: 0.55, tw: 0.2, lean: 0.46, wf: 0.75, drop: 0.03 }, F: { yaw: 0.85, tw: 0.4, lean: 0.38, wf: 0.85 },
-    fin: { H: [0.15, 0.95, -0.2], toe: [-0.3, 0.35, -0.9], face: [0.2, 1, 0] }, hold: 0.7 },
+    fin: { H: [0.15, 0.95, -0.2], toe: [-0.3, 0.35, -0.9], face: [0.2, 1, 0] }, hold: 0.7,
+    FG: { yaw: 0.62, tw: 0.26, lean: 0.44, wf: 0.82 }, finG: { H: [0.38, 0.66, -0.16], toe: [0.5, 1, -0.3], face: [0.6, -0.4, -0.8] } },
+  // wristy flick off the pads: the face rolls over, the bat finishes low round towards mid-wicket
+  flick: { eL: [[1, 0.5, 0.1], [0.4, -0.2, -1]], eR: [[-0.3, -1, 0.3], [0.2, -1, -0.2]], C: { yaw: 0.45, tw: 0.2, lean: 0.48, wf: 0.75, drop: 0.03 }, F: { yaw: 0.8, tw: 0.42, lean: 0.42, wf: 0.8 },
+    fin: { H: [0.3, 0.38, -0.36], toe: [-0.4, 0.05, -0.9], face: [0, -1, 0.25] }, hold: 0.6 },
+  // back foot, straight bat: up on the toes, a short punch with the face to cover / point
+  'back-foot punch': { ...E_DRIVE, C: { yaw: 0.05, tw: -0.22, lean: 0.24, wf: 0.32, drop: -0.05, roll: 0.1 }, F: { yaw: 0.15, tw: -0.12, lean: 0.24, wf: 0.36, drop: -0.06 },
+    fin: { H: [0.36, 0.78, 0.14], toe: [0.2, 1, 0.3], face: [0.6, 0.1, 0.8] }, eL: [[1, 0.7, 0.1], [1, 0.6, 0.2]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], hold: 0.6 },
+  // back foot, straight bat, tall: driven back past the bowler, the bat finishing straight up
+  'back-foot drive': { ...E_DRIVE, C: { yaw: 0.2, tw: 0.04, lean: 0.24, wf: 0.36, drop: -0.06 }, F: { yaw: 0.3, tw: 0.1, lean: 0.24, wf: 0.42, drop: -0.06 },
+    fin: { H: [0.34, 0.86, -0.02], toe: [0.15, 1, 0.04], face: [1, 0, 0.1] }, eL: [[1, 0.7, 0.1], [1, 0.6, 0.15]], eR: [[-0.3, -1, 0.3], [-0.3, -1, 0.3]], hold: 0.65 },
   'inside-out': { ...E_DRIVE, C: { yaw: -0.05, tw: -0.22, lean: 0.48, wf: 0.7, drop: 0.02 }, F: { yaw: 0.35, tw: 0.2, lean: 0.25, wf: 0.8 },
     fin: { H: [0.14, 1.0, 0.02], toe: [-0.6, 0.25, -0.75], face: [0.4, 1, 0.5] }, hold: 0.8 },
   'leg glance': { eL: [[1, 0.4, 0.3], [1, 0.3, 0]], eR: [[-0.4, -1, 0.3], [-0.3, -1, 0.2]], C: { yaw: 0.35, tw: 0.25, lean: 0.5, wf: 0.7 }, F: { yaw: 0.45, tw: 0.3, lean: 0.48, wf: 0.72 },
@@ -163,9 +175,9 @@ const BAT_STYLE = {
   'upper cut': { eL: [[0.6, -0.2, 0.6], [0.4, 0.6, 0.6]], eR: [[-0.6, -1, 0.1], [-0.4, -1, 0.3]], C: { yaw: 0.2, tw: -0.25, lean: 0.05, wf: 0.3, drop: -0.03, roll: 0.15 }, F: { yaw: 0.35, tw: -0.05, lean: 0.0, wf: 0.32, drop: -0.04, head: -0.2 },
     fin: { H: [0.0, 0.68, 0.5], toe: [-0.15, 0.4, 0.9], face: [0.2, 1, -0.3] }, hold: 0.6 },
   pull: { ...E_FLAT, C: { yaw: 0.95, tw: 0.35, lean: 0.2, wf: 0.3, drop: 0.0 }, F: { yaw: 1.35, tw: 0.55, lean: 0.18, wf: 0.4 },
-    fin: { H: [-0.12, 0.5, -0.32], toe: [-0.75, 0.0, -0.4], face: [0, -1, 0.3] }, hold: 0.6 },
+    fin: { H: [-0.12, 0.5, -0.32], toe: [-0.75, 0.0, -0.4], face: [0, -1, 0.3] }, hold: 0.6, pivot: 0.75 },
   hook: { ...E_FLAT, C: { yaw: 1.05, tw: 0.45, lean: 0.05, wf: 0.28, drop: -0.03, roll: -0.1 }, F: { yaw: 1.5, tw: 0.6, lean: 0.02, wf: 0.35, head: -0.15 },
-    fin: { H: [-0.1, 0.82, -0.3], toe: [-0.45, 0.25, -0.85], face: [0, -1, 0.2] }, hold: 0.6 },
+    fin: { H: [-0.1, 0.82, -0.3], toe: [-0.45, 0.25, -0.85], face: [0, -1, 0.2] }, hold: 0.6, pivot: 0.95 },
   sweep: { eL: [[0.6, -0.4, 0.5], [0.1, -0.3, -1]], eR: [[-0.4, -1, 0.2], [0.2, -1, 0.3]], C: { yaw: 0.5, tw: 0.25, lean: 0.6, wf: 0.68, drop: 0.05, knee: 1 }, F: { yaw: 0.8, tw: 0.5, lean: 0.55, wf: 0.66, drop: 0.05, knee: 1 },
     fin: { H: [0.05, 0.12, -0.38], toe: [-0.7, -0.05, -0.6], face: [0, -1, 0.3] }, hold: 0.6 },
   'slog sweep': { eL: [[0.6, -0.4, 0.5], [0.2, 0.8, -0.6]], eR: [[-0.4, -1, 0.2], [0.4, -0.6, 0.6]], C: { yaw: 0.6, tw: 0.3, lean: 0.55, wf: 0.66, drop: 0.04, knee: 1 }, F: { yaw: 1.1, tw: 0.6, lean: 0.35, wf: 0.62, drop: 0.02, knee: 0.9 },
@@ -184,9 +196,12 @@ function batStyle(name) {
   if (/upper/.test(name)) return BAT_STYLE['upper cut'];
   if (/late|glide|dab/.test(name)) return BAT_STYLE['late cut'];
   if (/cut/.test(name)) return BAT_STYLE['square cut'];
+  if (/punch/.test(name)) return BAT_STYLE['back-foot punch'];
+  if (/back.?foot/.test(name)) return BAT_STYLE['back-foot drive'];
+  if (/flick|whip/.test(name)) return BAT_STYLE.flick;
   if (/hook/.test(name)) return BAT_STYLE.hook;
   if (/pull/.test(name)) return BAT_STYLE.pull;
-  if (/glance|flick|clip/.test(name)) return BAT_STYLE['leg glance'];
+  if (/glance|clip/.test(name)) return BAT_STYLE['leg glance'];
   if (/back.*def|block/.test(name)) return BAT_STYLE['back defence'];
   if (/defen/.test(name)) return BAT_STYLE['forward defence'];
   if (/inside/.test(name)) return BAT_STYLE['inside-out'];
@@ -200,6 +215,8 @@ const hump = (u, a, b) => (u > a && u < b ? Math.sin(Math.PI * (u - a) / (b - a)
 // progress of a step window: 0 before a, 1 after b, eased in between
 const win = (u, a, b) => smooth((u - a) / (b - a));
 const BS_LEAVE = { yaw: -0.15, tw: -0.2, lean: 0.18, wf: 0.4, drop: -0.03, roll: -0.12 };
+// ducking under a bouncer: knees bend, the chest folds forward, the head goes down under the ball
+const BS_DUCK = { yaw: 0.15, tw: 0.0, lean: 0.85, wf: 0.5, drop: 0.3, roll: 0 };
 const INERT = ['hipX', 'hipY', 'hipZ', 'hipYaw', 'hipRoll', 'hipPitch', 'twist', 'footYawR', 'footPitchR', 'footYawL'];
 const QI = new THREE.Quaternion();
 const FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
@@ -266,6 +283,11 @@ export class Animator {
     const st = shotName && shotName !== 'leave' ? batStyle(shotName)
       : BAT_STYLE[g.batterFoot.mode === 'back' ? 'back defence' : 'forward defence'];
     const now = this.relT;
+    // a drive kept along the ground is checked (the bat stops high in front, face to the target);
+    // only a lofted drive flows all the way over the shoulder
+    const checked = !!st.finG && !g.played?.power;
+    // leaving a head-high ball: duck under it
+    const duck = !!(g.leaving && (g.duckCheck ? g.duckCheck() : g.ducking));
     // what was rendered last frame (the Presenter may have posed the batter since): the source for inertialising
     B.lf.copy(ch.L.L.foot.position); B.lb.copy(ch.L.R.foot.position);
     this.S.bat.matrix.decompose(B.lh, B.lq, B.ls);
@@ -328,8 +350,8 @@ export class Animator {
       const d = BS_STANCE[key];
       let v = lerp(d, BS_BACKLIFT[key], lift);
       v = lerp(v, st.C[key] ?? d, key === 'yaw' || key === 'tw' ? pc : pSet);
-      v = lerp(v, st.F[key] ?? st.C[key] ?? d, pf);
-      v = lerp(v, BS_LEAVE[key] ?? d, lv);
+      v = lerp(v, (checked ? st.FG[key] : undefined) ?? st.F[key] ?? st.C[key] ?? d, pf);
+      v = lerp(v, (duck ? BS_DUCK : BS_LEAVE)[key] ?? d, lv);
       V[key] = lerp(v, BS_RELAX[key], rl);
     }
     const F = B.fw, Bk = B.bw;
@@ -355,6 +377,15 @@ export class Animator {
     const kIn = Math.exp(-dt * 7);
     B.fo.multiplyScalar(kIn); B.bo.multiplyScalar(kIn);
     F.add(B.fo); Bk.add(B.bo);
+    // pull / hook: after contact the batter pivots on the back foot, the front leg swinging round to the
+    // leg side as the hips open (visual only, after contact: the pads and LBW use the real feet)
+    let piv = 0;
+    if (st.pivot && bat.started && ftE > 0 && !g.leaving) {
+      piv = st.pivot * ftE * (1 - rl);
+      const vx = F.x - Bk.x, vz = F.z - Bk.z, c = Math.cos(piv), s = Math.sin(piv);
+      F.set(Bk.x + vx * c + vz * s, 0, Bk.z - vx * s + vz * c);
+      liftF += 0.06 * hump(ftE, 0, 0.8);
+    }
     liftF += Math.min(0.06, B.fo.length() * 0.3); liftB += Math.min(0.06, B.bo.length() * 0.3);
     const bx = body.x, bz = body.z;
     const fL = [bz - F.z, 0, F.x - bx], bL = [bz - Bk.z, 0, Bk.x - bx];   // root-local: +x bowler, +z off side
@@ -379,7 +410,7 @@ export class Animator {
       footR: bL, footL: fL,
       footYawR: 0.05 + 0.4 * kb + 0.6 * heel * clamp(V.yaw / 0.8, 0.3, 1.2),
       footPitchR: -0.65 * heel,
-      footYawL: 0.35 + 0.15 * k - 0.3 * kb + 0.35 * clamp(V.yaw - 0.6, 0, 1) * (1 - V.knee),
+      footYawL: 0.35 + 0.15 * k - 0.3 * kb + 0.35 * clamp(V.yaw - 0.6, 0, 1) * (1 - V.knee) + 0.8 * piv,
       footPitchL: -0.25 * clamp(V.yaw - 0.9, 0, 0.6) * (1 - V.wf),
       // knees over the toes (towards point); for a kneeling shot the back knee drops to the ground
       kneeL: [0.55 + 0.3 * V.knee, 0.1 * V.knee, 1], kneeR: [lerp(-0.05, 0.35, V.knee), -0.9 * V.knee, lerp(1, 0.5, V.knee)],
@@ -412,18 +443,30 @@ export class Animator {
     const D2W = (l, out) => out.set(l[2], l[1], -l[0]);                      // root-local direction -> world
     const hipW = L2W([p.hipX, p.hipY, p.hipZ], t.e);
     // stance: hands against the front thigh, handle leaning towards the bowler, toe grounded behind the back toe
-    vb.Hs.set(bx + 0.27 + 0.03 * trig, 0.875 - 0.02 * trig, bz - 0.1);
+    // while the bowler runs in the batter taps the bat in the crease, then is still for the trigger
+    const tapK = g.state === 'runup' ? smooth((tr - 0.75) / 0.25) * (1 - smooth((tr - 2.6) / 0.3)) : 0;
+    const tap = tapK > 0 ? 0.045 * tapK * Math.max(0, Math.sin(2 * Math.PI * 1.5 * tr)) ** 2 : 0;
+    vb.Hs.set(bx + 0.27 + 0.03 * trig, 0.875 - 0.02 * trig + tap, bz - 0.1);
     batBasis(vb.qS, t.a.set(bx + 0.34, 0.02, bz + 0.17).sub(vb.Hs), t.b.set(0.1, 0, -1));
     // backlift: high and straight, hands up by the back shoulder, toe pointing up, face open towards gully
     // (it rides with the hips, so the hands stay with the body as the feet move)
-    vb.Hb.copy(hipW).add(D2W([-0.22, 0.36, 0.25], t.a));
-    batBasis(vb.qB, t.a.set(0.18, 0.82, 0.55), t.b.set(0.75, -0.1, 0.6));
+    // a power hit armed (Space) shows in a bigger backlift: hands higher and further back, toe higher
+    if (!bat.started) B.pw = lerp(B.pw || 0, g.powerOn ? 1 : 0, 1 - Math.exp(-dt * 6));
+    const pw = B.pw || 0;
+    vb.Hb.copy(hipW).add(D2W([-0.22 - 0.07 * pw, 0.36 + 0.12 * pw, 0.25 + 0.03 * pw], t.a));
+    batBasis(vb.qB, t.a.set(0.18 - 0.12 * pw, 0.82 + 0.1 * pw, 0.55), t.b.set(0.75, -0.1, 0.6));
     vb.H.lerpVectors(vb.Hs, vb.Hb, lift);
     vb.q.slerpQuaternions(vb.qS, vb.qB, lift);
     if (lv > 0) {
       // leave: bat lifted high over the shoulder, arms up and out of the line
-      vb.Hf.set(bx - 0.02, 1.74, bz + 0.1);
-      batBasis(vb.qF, t.a.set(0.12, 0.8, 0.6), t.b.set(0.9, 0.2, 0.1));
+      if (duck) {
+        // ducking: bat tucked down by the body, toe pointing down behind, out of the ball's path
+        vb.Hf.copy(hipW).add(D2W([0.16, 0.02, 0.12], t.a));
+        batBasis(vb.qF, D2W([-0.35, -1, 0.1], t.b), D2W([0.1, 0, 1], t.c));
+      } else {
+        vb.Hf.set(bx - 0.02, 1.74, bz + 0.1);
+        batBasis(vb.qF, t.a.set(0.12, 0.8, 0.6), t.b.set(0.9, 0.2, 0.1));
+      }
       vb.H.lerp(vb.Hf, lv);
       vb.q.slerp(vb.qF, lv);
     }
@@ -450,7 +493,7 @@ export class Animator {
       // the shot's own finish (high over the shoulder for drives, round the body for pulls, ...)
       wfin = ftE;
       if (wfin > 0) {
-        const f = st.fin;
+        const f = checked ? st.finG : st.fin;
         vb.Hf.copy(hipW).add(D2W(f.H, t.a));
         batBasis(vb.qF, D2W(f.toe, t.b), D2W(f.face, t.c));
         vb.H.lerp(vb.Hf, wfin);
@@ -479,9 +522,9 @@ export class Animator {
     if (rev > 0.5) vb.qG.copy(vb.q).multiply(FLIP_Y); else vb.qG.copy(vb.q);
     // elbows: top elbow high and pointing at the bowler for vertical-bat shots, both tucked for cross-bat shots
     const eL = lerp3(lerp3([1, -0.4, 0.35], [1, 0.5, 0.35], lift, B.eL), (st.eL || E_DRIVE.eL)[0], pc, B.eL);
-    lerp3(eL, (st.eL || E_DRIVE.eL)[1], wfin, eL); lerp3(eL, [0.9, 0.6, 0], lv, eL); lerp3(eL, [1, -0.6, 0.3], rl, eL);
+    lerp3(eL, checked ? [1, 0.6, 0.15] : (st.eL || E_DRIVE.eL)[1], wfin, eL); lerp3(eL, duck ? [0.6, -0.6, 0.6] : [0.9, 0.6, 0], lv, eL); lerp3(eL, [1, -0.6, 0.3], rl, eL);
     const eR = lerp3(lerp3([-0.35, -1, 0.25], [-0.35, -1, -0.2], lift, B.eR), (st.eR || E_DRIVE.eR)[0], pc, B.eR);
-    lerp3(eR, (st.eR || E_DRIVE.eR)[1], wfin, eR); lerp3(eR, [-0.3, -1, -0.2], lv, eR); lerp3(eR, [-0.4, -1, 0.2], rl, eR);
+    lerp3(eR, checked ? [-0.3, -1, 0.3] : (st.eR || E_DRIVE.eR)[1], wfin, eR); lerp3(eR, [-0.3, -1, -0.2], lv, eR); lerp3(eR, [-0.4, -1, 0.2], rl, eR);
     p.handL = top; p.handR = bot; p.gripQ = vb.qG; p.elbowL = eL; p.elbowR = eR;
     // ---- spine: bend so both hands can reach the bat, close to the shot's preferred lean ----
     const mid = t.e.addVectors(top, bot).multiplyScalar(0.5);

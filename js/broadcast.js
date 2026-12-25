@@ -216,9 +216,9 @@ export function timingFlash(verdict, ms) {
 
 // ---------------- help ----------------
 const HELP = [
-  ['↑', 'Straight drive'],
-  ['→', 'Cover drive / square cut (short ball)'],
-  ['←', 'On drive / glance / pull / hook'],
+  ['↑', 'Straight drive (back-foot drive on the back foot)'],
+  ['→', 'Cover drive / back-foot punch (short, near off stump) / square cut (short, wide)'],
+  ['←', 'On drive / flick (full, middle or leg) / glance / pull / hook'],
   ['↓', 'Defensive block'],
   ['↓+← / ↓+→', 'Sweep / late cut (second arrow within 60 ms)'],
   ['↑+← / ↑+→', 'Leg glance / cover drive'],
@@ -229,7 +229,7 @@ const HELP = [
   ['W', 'Scoop over the keeper (full balls only)'],
   ['Q', 'Reverse sweep (best against spin)'],
   ['Timing', 'Early: more to the leg side · late: more to the off side / finer'],
-  ['L / X', 'Leave the ball'],
+  ['L / X', 'Leave the ball (ducks under a bouncer)'],
   ['Shift (hold)', 'Dance down the pitch'],
   ['B / F (hold)', 'Back foot / front foot (else automatic)'],
   ['Enter', 'Close overlay / ball tracking'],

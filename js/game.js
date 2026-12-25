@@ -56,17 +56,20 @@ export function chooseShot(dirs, foot, c, power = false) {
   if (has('up') && has('left')) return 'leg glance';
   if (has('up') && has('right')) return power ? 'inside-out' : 'cover drive';
   if (has('down')) return foot === 'back' ? 'back defence' : 'forward defence';
-  if (has('up')) return 'straight drive';
+  if (has('up')) return foot === 'back' ? 'back-foot drive' : 'straight drive';
   if (has('right')) {
     if (power && y > 0.95 && x > 0.25) return 'upper cut';
-    if (foot === 'back' || y > 0.85) return 'square cut';
+    // back foot (or a ball up around the waist): punched with a straight bat when it is close to off
+    // stump and not too high, cut when there is width
+    if (foot === 'back' || y > 0.85) return x < 0.3 && y < 1.05 ? 'back-foot punch' : 'square cut';
     if (power && x < 0.04) return 'inside-out';
     return 'cover drive';
   }
   if (has('left')) {
     if (y >= 1.3) return 'hook';
     if (foot === 'back' || y > 0.8) return 'pull';
-    return x < -0.12 ? 'leg glance' : 'on drive';
+    // full: glanced when it is going down leg, flicked off the pads on middle/leg, driven otherwise
+    return x < -0.32 ? 'leg glance' : x < -0.06 ? 'flick' : 'on drive';
   }
   return null;
 }
@@ -221,6 +224,7 @@ export class Game {
     this.batterHands = 'normal';   // 'reversed' while the hands are swapped (reverse sweep)
     this.pressT = null; this.pressErr = null; this.timingDone = false; this.lastTiming = null;
     this.lastEdge = null; this.lastLBW = null; this.padDeflected = false; this.leaving = false;
+    this.ducking = null;   // leaving a head-high ball: duck under it (decided once the ball's path is known)
   }
 
   // Ball position when it reaches the plane z (from the current state), and the time until then.
@@ -405,6 +409,14 @@ export class Game {
       return;
     }
     this.bat.aimAt(this.pred || DEFAULT_CONTACT, this.aim, this.shot, this.noise);
+  }
+
+  // Leaving a ball that will arrive about head high: the batter ducks under it instead of lifting the
+  // bat into its path. Decided once, after release (visual only; the leave itself is unchanged).
+  duckCheck() {
+    if (!this.leaving || this.ducking !== null || this.state !== 'play' || this.batHit) return this.ducking;
+    this.ducking = this.predictAt(this.batterFoot.z ?? CONTACT_Z).p.y > 1.2;
+    return this.ducking;
   }
 
   // The player changed the footwork keys (main.js): re-plan the stance if no shot is under way.

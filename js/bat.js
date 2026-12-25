@@ -66,6 +66,12 @@ export const SHOT_DEFS = {
   'straight drive': { ...DRIVE, yaw: 0, y: [0.05, 0.85], x: [-0.2, 0.3] },
   'cover drive': { ...DRIVE, yaw: -0.6, y: [0.05, 0.85], x: [0.0, 0.75] },
   'on drive': { ...DRIVE, yaw: 0.45, y: [0.05, 0.85], x: [-0.35, 0.18] },
+  // wristy whip off the pads: a full ball on middle/leg, the face rolled closed through mid-wicket
+  flick: { ...DRIVE, planeK: 0.35, yaw: 0.85, padGap: 0.24, y: [0.05, 0.8], x: [-0.4, 0.05] },
+  // back foot, vertical bat: punched through cover/point off a short-of-a-length ball near off stump
+  'back-foot punch': { ...DRIVE, yaw: -0.75, y: [0.45, 1.15], x: [-0.1, 0.45], foot: 'back' },
+  // back foot, vertical bat, up on the toes: driven back past the bowler
+  'back-foot drive': { ...DRIVE, yaw: 0, y: [0.45, 1.2], x: [-0.25, 0.3], foot: 'back' },
   'leg glance': { ...DRIVE, planeK: 0.3, dirK: -1.3, padGap: 0.27, yaw: 1.1, faceT: -0.1, drive: 0.4, grip: 0.8, y: [0.2, 1.05], x: [-0.6, 0.12], loft: null },
   'square cut': { ...HORIZ, yaw: -1.25, roll: -1.35, tilt: -0.12, y: [0.45, 1.3], x: [0.12, 0.95] },
   'late cut': { ...HORIZ, yaw: -1.05, roll: -1.35, tilt: -0.1, drive: 0.45, grip: 0.8, y: [0.35, 1.1], x: [0.1, 0.95], foot: 'back', loft: null },

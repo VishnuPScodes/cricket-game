@@ -11,7 +11,7 @@ Pick a format and difficulty, then chase the target before your overs or wickets
 ## ✨ Features
 
 **Batting**
-- **Real shots:** straight, cover, on and inside-out drives, defence, cut, late cut, upper cut, pull, hook, glance, sweep, slog sweep, reverse sweep and scoop, plus leaving the ball. Each one is chosen from your keys, footwork and where the ball arrives.
+- **Real shots:** straight, cover, on and inside-out drives, back-foot drive and punch, flick off the pads, defence, cut, late cut, upper cut, pull, hook, glance, sweep, slog sweep, reverse sweep and scoop, plus leaving the ball (ducking under a bouncer). Each one is chosen from your keys, footwork and where the ball arrives.
 - **Timing aims the shot:** early goes more to the leg side, late more to the off side or finer, and power peaks at perfect timing. A flash after each ball shows how early or late you were.
 - **Footwork:** front foot, back foot or down the pitch, with a real stride; the pads follow the feet, so LBW is judged on where your legs actually are.
 - **Real bat–ball collision:** middle it, edge it (inside, outside, top or bottom), or play on.

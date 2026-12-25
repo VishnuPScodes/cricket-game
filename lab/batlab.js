@@ -3,6 +3,7 @@
 //   batLab('cover drive')                 play it on a loop in slow motion (speed 0.25)
 //   batLab('pull', 'back', { speed: 1 })  force the footwork, real speed
 //   batLab('sweep', null, { loft: true, edge: true })  lofted variant, flinch after an edge
+//   batLab('duck')                        leave a bouncer by ducking under it
 //   batLab.key('contact')                 freeze on a key frame: stance|trigger|top|contact|finish|relax
 //   batLab.at(1.2)                        freeze at a lab time (s; release is at 0.6)
 //   batLab.view('side'|'front'|'leg'|'back'|'top')   camera presets (window.camOverride)
@@ -25,7 +26,8 @@ const SETUP = {
   'back defence': [0.1, 0.85, 'back'], 'square cut': [0.5, 0.8, 'back'], 'late cut': [0.45, 0.6, 'back'],
   'upper cut': [0.5, 1.4, 'back'], pull: [0.05, 1.0, 'back'], hook: [0.0, 1.5, 'back'],
   sweep: [0.1, 0.4, 'front'], 'slog sweep': [0.05, 0.45, 'front'], 'reverse sweep': [0.3, 0.4, 'front'],
-  scoop: [0.0, 0.3, 'front'], leave: [0.45, 0.9, 'front'],
+  scoop: [0.0, 0.3, 'front'], leave: [0.45, 0.9, 'front'], duck: [0.1, 1.6, 'back'],
+  flick: [-0.17, 0.35, 'front'], 'back-foot punch': [0.15, 0.8, 'back'], 'back-foot drive': [0.05, 0.8, 'back'],
 };
 // where the ball goes after contact (world direction), for the head tracking
 const OUT = (name, def) => {
@@ -57,7 +59,7 @@ const L = { view: 'side', on: false, tau: 0, speed: 0.25, loop: true, frozen: fa
 function plan(shot, foot, o) {
   const g = window.game;
   const known = SHOT_DEFS[shot];
-  const leave = shot === 'leave';
+  const leave = shot === 'leave' || shot === 'duck';
   const def = leave ? null : known ? shotDef(shot, !!o.loft) : null;
   if (!leave && !def) throw new Error('unknown shot ' + shot);
   const su = SETUP[shot] || [0.1, 0.5, 'front'];
@@ -78,6 +80,8 @@ function apply(tau) {
   g.del.runup = RUNUP; g.del.spinner = false; g.del.length = 6; g.del.lineX = P.c.x;
   g.runners = null; g.message = ''; g.batHit = false;
   g.resetBatting();
+  g.ducking = P.shot === 'duck';
+  g.played = P.def ? { power: !!P.def.lofted } : null;   // checked vs flowing drive finishes
   bat.reset();
   if (P.def) bat.aimAt(P.c, P.def.yaw, P.def, { x: 0, y: 0 });
   else bat.aimAt(P.c, 0, -1, { x: 0, y: 0 });

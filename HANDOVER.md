@@ -154,3 +154,11 @@ Visual only (`anim.js` batter section); physics and timing are unchanged.
 - game.js `setFoot`: a non-kneeling front-foot stride is capped at 0.98 m (the back foot drags forward), so long reaches don't split the legs; the pads use the same feet.
 - Length guide (scene.js `lengthGuide`): a blue glow with a dark edge (radius 0.46 m), changed from pale yellow, which vanished on the lighter pitch after the look pass. Timing is unchanged: the last 0.25 s of the run-up until the bounce.
 - Workflow: finished, tested work is pushed to `main` straight away (Vercel deploys from it).
+
+## Batsman and shots pass (2026-12-25)
+The full review and to-do list is in `improvements/batting-and-shots.md` (done / next / later).
+- New shots (`SHOT_DEFS`, `chooseShot`): **back-foot punch** (Right on the back foot, ball within ~0.3 m of off stump and below 1.05 m; wider or higher is still the square cut), **back-foot drive** (Up on the back foot), **flick** (Left on the front foot, x between -0.32 and -0.06; further down leg is the glance). Each has a height/line window, so the wrong ball brings edges and misses (tested).
+- Animation (`anim.js`): ground drives get a **checked** finish (`finG`/`FG`: bat stops high in front, face to the target); lofted drives keep the full finish. Pull and hook **pivot** on the back foot after contact (`pivot`, visual only). A power hit armed with Space shows a **bigger backlift**. The batter **taps the bat** while the bowler runs in. Leaving a ball that arrives above 1.2 m **ducks** (`game.duckCheck()`, `BS_DUCK`).
+- `batLab('duck')`, `batLab('flick')`, `batLab('back-foot punch')`, `batLab('back-foot drive')` are set up.
+- Posture (stance crouch, spine search, stride) was deliberately left as restored on 2026-12-24.
+- `tests/batting-test.js` reseeds its random generator at the timing-direction section, so adding tests above it no longer shifts that section's results.
